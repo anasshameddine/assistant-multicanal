@@ -5,6 +5,17 @@ x-auth-env: &auth-env
   AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
   JWT_SECRET: ${JWT_SECRET}
 
+x-rabbit-env: &rabbit-env
+  RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+  RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+
+x-channels-env: &channels-env
+  <<: *rabbit-env
+  POSTGRES_DB: ${POSTGRES_DB}
+  CHANNELS_DB_PASSWORD: ${CHANNELS_DB_PASSWORD}
+  JWT_SECRET: ${JWT_SECRET}
+  TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -25,9 +36,7 @@ services:
   rabbitmq:
     image: rabbitmq:3-management-alpine
     restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    environment: *rabbit-env
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
@@ -77,6 +86,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  channels:
+    build:
+      context: ./services/channels
+      target: runtime
+    restart: unless-stopped
+    environment: *channels-env
+    mem_limit: 192m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pgdata:

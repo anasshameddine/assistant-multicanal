@@ -1,0 +1,13 @@
+http:
+  routers:
+    whoami:
+      rule: "PathPrefix(`/api/v1/whoami`)"
+      entryPoints:
+        - web
+      service: whoami
+
+  services:
+    whoami:
+      loadBalancer:
+        servers:
+          - url: "http://whoami:80"

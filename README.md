@@ -1,9 +1,85 @@
-# Assistant de reponses multicanal
+# Assistant de réponses multicanal
 
-Assistant qui lit les messages Gmail et Telegram, propose une reponse et l'envoie
-seulement apres validation de l'utilisateur.
+Lit vos messages Gmail et Telegram, les trie, prépare une réponse avec un modèle local (Ollama)
+et attend votre accord avant d'envoyer. Projet EMSI, « Développement et déploiement d'applications intelligentes ».
 
-Architecture : 5 microservices FastAPI (auth, channels, ai, suggestions, notification)
-derriere Traefik, communication par evenements RabbitMQ, PostgreSQL, interface Streamlit.
+## Architecture
 
-Statut : en construction (T0).
+| Service | Rôle |
+|---|---|
+| `gateway` (Traefik) | point d'entrée unique `127.0.0.1:8000`, limite de débit |
+| `auth` | inscription, connexion (mot de passe ou Google), jetons |
+| `channels` | Gmail et Telegram : lecture et envoi |
+| `ai` | tri, liste à ignorer, profil, génération des réponses |
+| `suggestions` | propositions, décisions, historique, tableau de bord, devis |
+| `notification` | bot Telegram avec Accepter, Modifier, Refuser |
+| `ui` | interface web `127.0.0.1:8501` |
+| `mlflow` | suivi des essais et registre `127.0.0.1:5000` |
+
+PostgreSQL (un schéma et un rôle par service) et RabbitMQ. Événements sur l'échange `assistant.events` :
+`message.received` → `proposal.created` → `decision.made` → `reply.sent` ou `reply.failed`.
+
+## Installation (Windows)
+
+1. Installer Docker Desktop et [Ollama](https://ollama.com), puis `ollama pull qwen2.5:3b`.
+2. Copier `.env.example` en `.env` et remplir les valeurs. Ne jamais commiter `.env`.
+   - `JWT_SECRET` : au moins 32 caractères aléatoires.
+   - `TOKEN_ENCRYPTION_KEY` : clé Fernet (32 octets en base64).
+   - `GOOGLE_CLIENT_ID` / `SECRET` : identifiant OAuth d'application Web (API Gmail activée).
+   - `TELEGRAM_API_ID` / `HASH` : sur my.telegram.org (lecture du compte Telegram).
+   - `TELEGRAM_BOT_TOKEN` : facultatif, donné par @BotFather (notifications).
+   - `GOOGLE_ALLOWED_EMAILS` : adresses autorisées à se connecter et à s'inscrire.
+3. Première fois : `docker compose up -d postgres` puis `powershell -File scripts\init-db.ps1`.
+4. Lancer : double-clic sur `scripts\lancer.cmd` (construit, teste, démarre et ouvre l'application).
+
+## Utilisation
+
+- **Mes comptes** : connecter Gmail et Telegram, activer les notifications.
+- **Mon profil** : ce que l'assistant doit savoir, et la liste des contacts ou types à ignorer.
+- **À valider** : relire, corriger, envoyer ou refuser. Rien ne part sans accord.
+- **Telegram** : une conversation n'est lue par l'IA qu'après accord de la personne.
+- **Tableau de bord** : filtres, taux d'acceptation, délai, alerte de dérive.
+
+## MLOps
+
+Le tri utilise des règles, ou le modèle publié dans `models/production.json`.
+
+```powershell
+$env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
+.venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py registry.py compare --llm
+.venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py registry.py train --extra messages-valides.jsonl
+.venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py registry.py rollback rules
+```
+
+- Un modèle n'est publié que s'il fait au moins aussi bien que les règles et que la version en place.
+- `messages-valides.jsonl` se télécharge depuis le tableau de bord : ce sont les catégories corrigées.
+- La version du modèle et celle de la consigne du LLM sont écrites dans les journaux du service `ai`.
+- Alerte de dérive : acceptation sur 7 jours inférieure d'au moins 15 points à la moyenne (10 décisions minimum).
+
+## Sécurité
+
+| Protection | Vérification |
+|---|---|
+| Validation humaine, une seule décision (409) | `suggestions/tests/test_service.py` |
+| Un utilisateur n'accède pas aux données d'un autre (404) | `suggestions/tests/test_service.py` |
+| Jetons et sessions chiffrés, `.env` hors Git | gitleaks dans la CI |
+| Message piégé : marqué suspect, jamais acceptable d'un seul clic sur le bot | tests `ai` et `notification` |
+| Argon2, verrouillage après échecs, limite de débit, liste d'inscription | tests `auth`, `gateway/dynamic.yml` |
+| Boutons du bot réservés à la conversation liée, lien à usage unique | `notification/tests/test_bot.py` |
+| Aucun contenu de message dans les journaux | identifiants et résultats seulement |
+| Conteneurs sans privilèges, ports ouverts sur la machine seulement | `docker-compose.yml` |
+
+MLflow et RabbitMQ n'écoutent que sur `127.0.0.1` : ne pas les exposer.
+
+## Tests
+
+La CI (`.github/workflows/ci.yml`) lance gitleaks, Ruff, les tests de chaque service et les tests de contrat.
+En local : `scripts\lancer.cmd`, ou `python -m pytest tests` pour les contrats.
+
+## Écarts avec le cahier des charges et limites
+
+- Canaux retenus : Gmail et Telegram (Discord et WhatsApp abandonnés).
+- Le bot interroge Telegram (long polling) au lieu d'un webhook : l'application locale n'a pas d'adresse publique.
+- Pas d'envoi automatique sans validation (extension non réalisée).
+- Le jeu d'évaluation compte 56 messages (objectif : environ 150). Les règles ont été mises au point dessus :
+  leur score y est optimiste.

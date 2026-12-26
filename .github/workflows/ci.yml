@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (aucun secret dans l'historique)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 git /repo --redact --no-banner
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff==0.8.*"
+      - run: ruff check .
+
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [channels, ai, suggestions, notification]
+    steps:
+      - uses: actions/checkout@v4
+      - name: tests du service
+        run: |
+          docker build --target test -t service-test services/${{ matrix.service }}
+          docker run --rm service-test
+
+  auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: tests auth avec une vraie base PostgreSQL
+        run: |
+          cp .env.example .env
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> .env
+          docker compose up -d --wait postgres
+          docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            -v auth_pw=change-me -v channels_pw=change-me -v ai_pw=change-me \
+            -v suggestions_pw=change-me -v mlflow_pw=change-me' < scripts/init-db.sql
+          docker compose up -d --build --wait auth   # cree les tables (alembic)
+          docker compose --profile test run --rm --build auth-test
+
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r services/channels/requirements.txt -r services/ai/requirements.txt -r services/suggestions/requirements.txt pytest
+      - run: python -m pytest tests -q

@@ -63,8 +63,9 @@ def parse(answer: str, count: int) -> list[Request]:
     """La sortie du modele n'est pas fiable : tout ce qui sort des bornes est corrige ou ecarte."""
     try:
         items = json.loads(answer)["demandes"]
-        assert isinstance(items, list)
-    except (ValueError, KeyError, TypeError, AssertionError):
+        if not isinstance(items, list):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
         raise LLMError("reponse illisible") from None
     found = []
     for item in items[:30]:

@@ -1,0 +1,2 @@
+# Faux mot de passe d'un test (adresse volontairement invalide), pas un secret.
+b89915da17a079e4ba7727f0c502abe18ba009bd:services/auth/tests/test_auth_api.py:generic-api-key:45

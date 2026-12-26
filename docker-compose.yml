@@ -15,6 +15,8 @@ x-channels-env: &channels-env
   CHANNELS_DB_PASSWORD: ${CHANNELS_DB_PASSWORD}
   JWT_SECRET: ${JWT_SECRET}
   TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
 
 services:
   postgres:
@@ -105,6 +107,86 @@ services:
       timeout: 5s
       retries: 5
 
+  ai:
+    build:
+      context: ./services/ai
+      target: runtime
+    restart: unless-stopped
+    environment:
+      <<: *rabbit-env
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 192m
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  suggestions:
+    build:
+      context: ./services/suggestions
+      target: runtime
+    restart: unless-stopped
+    environment:
+      <<: *rabbit-env
+      POSTGRES_DB: ${POSTGRES_DB}
+      SUGGESTIONS_DB_PASSWORD: ${SUGGESTIONS_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    mem_limit: 192m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  ui:
+    build:
+      context: ./ui
+    restart: unless-stopped
+    environment:
+      API_URL: http://traefik/api/v1
+    ports:
+      - "127.0.0.1:8501:8501"
+    mem_limit: 384m
+    depends_on:
+      - traefik
+
+  mlflow:
+    build:
+      context: ./services/mlflow
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      MLFLOW_DB_PASSWORD: ${MLFLOW_DB_PASSWORD}
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+      MLFLOW_SERVER_JOB_ENABLE_PERIODIC_TASKS: "false"
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflowdata:/mlflow
+    mem_limit: 1024m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
 volumes:
   pgdata:
   rabbitmqdata:
+  mlflowdata:

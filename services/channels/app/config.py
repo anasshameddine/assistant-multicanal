@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     token_encryption_key: str
 
+    google_client_id: str
+    google_client_secret: str
+    google_redirect_uri: str = "http://127.0.0.1:8000/api/v1/channels/gmail/callback"
+
+    gmail_poll_seconds: int = 60
+
     @property
     def rabbitmq_url(self) -> str:
         return (

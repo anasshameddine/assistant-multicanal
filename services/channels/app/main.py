@@ -1,12 +1,18 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app import broker
+from app import broker, poller, sender
 from app.errors import ApiError
 from app.routes import router
+from app.routes_gmail import router as gmail_router
+
+logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -14,12 +20,16 @@ async def lifespan(app: FastAPI):
     app.state.connection = await broker.connect()
     channel = await app.state.connection.channel()
     app.state.exchange = await broker.declare_exchange(channel)
+    await sender.start_consumer(channel, app.state.exchange)
+    task = asyncio.create_task(poller.run(app.state.exchange))
     yield
+    task.cancel()
     await app.state.connection.close()
 
 
-app = FastAPI(title="Channels service", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Channels service", version="0.5.0", lifespan=lifespan)
 app.include_router(router)
+app.include_router(gmail_router)
 
 
 @app.exception_handler(ApiError)

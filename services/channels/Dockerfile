@@ -14,6 +14,14 @@ COPY alembic ./alembic
 COPY app ./app
 
 
+FROM base AS test
+
+COPY requirements-dev.txt pytest.ini ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+COPY tests ./tests
+CMD ["pytest", "-q"]
+
+
 FROM base AS runtime
 
 USER appuser

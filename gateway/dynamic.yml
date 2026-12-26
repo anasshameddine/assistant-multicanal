@@ -14,6 +14,20 @@ http:
       middlewares:
         - rate-limit
       service: channels
+    ai:
+      rule: "PathPrefix(`/api/v1/ai`)"
+      entryPoints:
+        - web
+      middlewares:
+        - rate-limit
+      service: ai
+    suggestions:
+      rule: "PathPrefix(`/api/v1/suggestions`) || PathPrefix(`/api/v1/messages`) || PathPrefix(`/api/v1/stats`)"
+      entryPoints:
+        - web
+      middlewares:
+        - rate-limit
+      service: suggestions
 
   middlewares:
     rate-limit:
@@ -31,3 +45,11 @@ http:
       loadBalancer:
         servers:
           - url: "http://channels:8000"
+    ai:
+      loadBalancer:
+        servers:
+          - url: "http://ai:8000"
+    suggestions:
+      loadBalancer:
+        servers:
+          - url: "http://suggestions:8000"

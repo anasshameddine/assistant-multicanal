@@ -1,0 +1,46 @@
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import Boolean, DateTime, String, Text, UniqueConstraint, Uuid
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Proposal(Base):
+    """Un message recu, la reponse proposee et la decision de l'utilisateur."""
+
+    __tablename__ = "proposals"
+    __table_args__ = (
+        UniqueConstraint("account_id", "external_id", name="uq_proposal_message"),
+        {"schema": "suggestions"},
+    )
+
+    # Identifiant de l'evenement proposal.created : un doublon est rejete par la cle.
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    channel: Mapped[str] = mapped_column(String(20), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    thread_id: Mapped[str | None] = mapped_column(String(128))
+    message_id_header: Mapped[str | None] = mapped_column(Text)
+    sender: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    subject: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    category: Mapped[str] = mapped_column(String(30), nullable=False)
+    urgency: Mapped[str] = mapped_column(String(10), nullable=False)
+    needs_reply: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    suspicious: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    uncertain: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    proposed_reply: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(12), nullable=False, index=True)
+    final_text: Mapped[str | None] = mapped_column(Text)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

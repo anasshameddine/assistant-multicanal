@@ -1,0 +1,63 @@
+import json
+import logging
+from dataclasses import asdict
+
+from app import broker
+from app.proposals import build_proposal
+from app.triage_rules import triage
+
+QUEUE_NAME = "ai.message_received"
+ROUTING_KEY = "message.received"
+
+logger = logging.getLogger("ai.consumer")
+
+
+async def start_consumer(channel, exchange, stats: dict) -> None:
+    await channel.set_qos(prefetch_count=1)
+    queue = await channel.declare_queue(QUEUE_NAME, durable=True)
+    await queue.bind(exchange, routing_key=ROUTING_KEY)
+
+    async def handle(message) -> None:
+        # Ack a la sortie du bloc ; en cas d'exception : rejet sans remise en file.
+        async with message.process(requeue=False):
+            try:
+                event = json.loads(message.body)
+            except ValueError:
+                stats["rejected"] += 1
+                logger.warning("Evenement illisible, ignore")
+                return
+
+            payload = event.get("payload")
+            if not isinstance(payload, dict):
+                payload = {}
+            result = triage(
+                str(payload.get("sender", "")),
+                str(payload.get("subject", "")),
+                str(payload.get("body", "")),
+            )
+
+            # Jamais de contenu de message dans les logs : identifiants et resultat seulement.
+            logger.info(
+                "triage id=%s correlation_id=%s needs_reply=%s urgency=%s category=%s suspicious=%s uncertain=%s",
+                event.get("id"),
+                event.get("correlation_id"),
+                result.needs_reply,
+                result.urgency,
+                result.category,
+                result.suspicious,
+                result.uncertain,
+            )
+            stats["last"] = {"id": event.get("id"), **asdict(result)}
+            stats["processed"] += 1
+
+            proposal = await build_proposal(event, result)
+            await broker.publish(exchange, proposal.type, proposal)
+            logger.info(
+                "proposition publiee id=%s correlation_id=%s statut=%s modele=%s",
+                proposal.id,
+                proposal.correlation_id,
+                proposal.payload["generation_status"],
+                proposal.payload["model"],
+            )
+
+    await queue.consume(handle)

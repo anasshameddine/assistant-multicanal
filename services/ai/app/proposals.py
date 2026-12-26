@@ -1,0 +1,61 @@
+"""Construit l'evenement proposal.created a partir d'un evenement message.received."""
+
+import logging
+import uuid
+
+from app.events import Event
+from app.llm import LLMError, generate_reply
+from app.triage_rules import Triage
+
+ROUTING_KEY = "proposal.created"
+_COPIED = (
+    "channel",
+    "account_id",
+    "user_id",
+    "external_id",
+    "thread_id",
+    "message_id_header",
+    "sender",
+    "subject",
+    "body",
+)
+
+logger = logging.getLogger("ai.proposals")
+
+
+async def build_proposal(source: dict, result: Triage, generator=generate_reply) -> Event:
+    payload = source.get("payload") or {}
+    reply, model, status = None, None, "no_reply_needed"
+    if result.needs_reply:
+        try:
+            reply, model = await generator(
+                str(payload.get("sender", "")),
+                str(payload.get("subject", "")),
+                str(payload.get("body", "")),
+                result.category,
+            )
+            status = "generated"
+        except LLMError as exc:
+            status = "generation_failed"
+            logger.warning("generation impossible id=%s cause=%s", source.get("id"), exc)
+
+    data = {key: payload[key] for key in _COPIED if key in payload}
+    data.update(
+        {
+            "needs_reply": result.needs_reply,
+            "urgency": result.urgency,
+            "category": result.category,
+            "suspicious": result.suspicious,
+            "uncertain": result.uncertain,
+            "proposed_reply": reply,
+            "model": model,
+            "generation_status": status,
+        }
+    )
+    return Event(
+        # Meme message recu deux fois => meme identifiant de proposition.
+        id=uuid.uuid5(uuid.NAMESPACE_URL, f"{ROUTING_KEY}:{source.get('id')}"),
+        type=ROUTING_KEY,
+        correlation_id=str(source.get("correlation_id") or uuid.uuid4().hex),
+        payload=data,
+    )

@@ -59,6 +59,16 @@ async def get_message(client: httpx.AsyncClient, token: str, message_id: str) ->
     return response.json()
 
 
+async def get_thread(client: httpx.AsyncClient, token: str, thread_id: str) -> list[dict]:
+    response = await client.get(
+        f"{API.rsplit('/', 1)[0]}/threads/{thread_id}",
+        params={"format": "full"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    response.raise_for_status()
+    return response.json().get("messages", [])
+
+
 class AttachmentTooLarge(Exception):
     """Fichier trop gros pour passer par l'application."""
 

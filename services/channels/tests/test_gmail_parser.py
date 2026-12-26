@@ -1,6 +1,6 @@
 import base64
 
-from app.gmail_parser import MAX_BODY_CHARS, parse_message
+from app.gmail_parser import MAX_BODY_CHARS, parse_message, thread_history
 
 
 def part(mime, text, filename=""):
@@ -59,3 +59,21 @@ def test_attachment_names_without_content():
     )
     assert result["attachments"] == ["CV.pdf"]
     assert result["body"] == "Voici mon CV"
+
+
+def test_thread_history_keeps_previous_messages_only():
+    def message(message_id, text, labels=()):
+        data = base64.urlsafe_b64encode(text.encode()).decode()
+        return {"id": message_id, "labelIds": list(labels),
+                "payload": {"mimeType": "text/plain", "body": {"data": data}}}
+
+    thread = [
+        message("1", "Bonjour, un devis ?"),
+        message("2", "Voici le tarif.\n> Bonjour, un devis ?", ["SENT"]),
+        message("3", "Merci, je confirme."),
+        message("4", "plus tard"),
+    ]
+    assert thread_history(thread, "3") == [
+        {"mine": False, "text": "Bonjour, un devis ?"},
+        {"mine": True, "text": "Voici le tarif."},
+    ]

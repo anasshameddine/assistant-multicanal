@@ -674,10 +674,35 @@ def profile_page() -> None:
                 st.success("Profil enregistré. Il s'applique aux prochains messages.")
             else:
                 st.error(error_message(saved))
+    if channel == "general":
+        ignore_form()
     if channel == "telegram":
         st.subheader("Informations écrites sur vos devis", anchor=False)
         st.caption("Le nom du client se choisit à la création de chaque devis.")
         quote_settings_form()
+
+
+def ignore_form() -> None:
+    st.subheader("Messages à ignorer", anchor=False)
+    st.caption("Ils restent dans l'historique, mais aucune réponse n'est préparée.")
+    response = call("GET", "/ai/ignore")
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return
+    rules = response.json()
+    with st.form("ignore", border=False):
+        contacts = st.text_area("Contacts, un par ligne (adresse, domaine ou nom)",
+                                "\n".join(rules["contacts"]), height=110,
+                                placeholder="newsletter@exemple.com\n@publicite.com")
+        categories = st.multiselect("Types de demande", list(CATEGORY), rules["categories"],
+                                    format_func=CATEGORY.get, placeholder="Aucun")
+        if st.form_submit_button("Enregistrer la liste"):
+            saved = call("PUT", "/ai/ignore",
+                         json={"contacts": contacts.splitlines(), "categories": categories})
+            if saved.status_code == 200:
+                st.success("Liste enregistrée. Elle s'applique aux prochains messages.")
+            else:
+                st.error(error_message(saved))
 
 
 def accounts_page() -> None:

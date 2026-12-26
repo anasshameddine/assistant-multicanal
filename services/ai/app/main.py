@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from app import broker
 from app.consumer import start_consumer
 from app.errors import ApiError
+from app.ignore import router as ignore_router
 from app.profile import router as profile_router
 from app.quote_lines import router as quote_router
 
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="AI service", version="0.5.0", lifespan=lifespan)
 app.include_router(profile_router)
 app.include_router(quote_router)
+app.include_router(ignore_router)
 
 
 @app.exception_handler(ApiError)

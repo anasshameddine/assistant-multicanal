@@ -2,6 +2,7 @@ import json
 import logging
 
 from app import broker
+from app.ignore import apply_ignore, load_ignore
 from app.profile import load_profile
 from app.proposals import build_proposal
 from app.triage_rules import triage
@@ -34,6 +35,9 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
                 str(payload.get("sender", "")),
                 str(payload.get("subject", "")),
                 str(payload.get("body", "")),
+            )
+            result = apply_ignore(
+                result, str(payload.get("sender", "")), await load_ignore(payload.get("user_id"))
             )
 
             # Jamais de contenu de message dans les logs : identifiants et resultat seulement.

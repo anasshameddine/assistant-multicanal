@@ -60,3 +60,16 @@ def parse_message(message: dict) -> dict:
         "body": body[:MAX_BODY_CHARS],
         "attachments": [name for name, _ in attachment_parts(payload)[:10]],
     }
+
+
+def thread_history(messages: list[dict], current_id: str, limit: int = 6) -> list[dict]:
+    """Echanges precedents du fil, du plus ancien au plus recent, sans les citations."""
+    history = []
+    for message in messages:
+        if message.get("id") == current_id:
+            break
+        lines = parse_message(message)["body"].split("\n")
+        text = "\n".join(line for line in lines if not line.lstrip().startswith(">")).strip()
+        if text:
+            history.append({"mine": "SENT" in message.get("labelIds", []), "text": text[:500]})
+    return history[-limit:]

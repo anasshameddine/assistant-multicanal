@@ -11,7 +11,7 @@ from app.config import settings
 from app.crypto import decrypt_json
 from app.db import SessionLocal
 from app.events import Event
-from app.gmail_parser import parse_message
+from app.gmail_parser import parse_message, thread_history
 from app.models import ConnectedAccount, ProcessedMessage
 
 ROUTING_KEY = "message.received"
@@ -40,6 +40,12 @@ async def poll_account(client, exchange, session, account: ConnectedAccount) -> 
 
     for message_id in new_ids:
         message = parse_message(await gmail_reader.get_message(client, token, message_id))
+        # Le contexte du fil aide la reponse ; son absence ne bloque rien.
+        try:
+            thread = await gmail_reader.get_thread(client, token, message["thread_id"])
+            message["history"] = thread_history(thread, message_id)
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            log.warning("fil illisible account_id=%s erreur=%s", account.id, type(exc).__name__)
         # Identifiant deterministe : une republication garde le meme id (idempotence).
         event = Event(
             id=uuid.uuid5(account.id, message_id),

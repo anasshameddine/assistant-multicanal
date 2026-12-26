@@ -40,7 +40,7 @@ CATEGORY = {
     "notification_auto": "Notification automatique",
     "autre": "Autre",
 }
-CHANNEL = {"gmail": "Gmail", "telegram": "Telegram", "discord": "Discord"}
+CHANNEL = {"gmail": "Gmail", "telegram": "Telegram"}
 
 HERE = Path(__file__).parent
 MONTHS = ("janv.", "févr.", "mars", "avr.", "mai", "juin",
@@ -495,7 +495,7 @@ def history_page() -> None:
 
 
 PERIODS = {7: "7 jours", 30: "30 jours", 90: "90 jours", 0: "Tout"}
-CHANNEL_COLOR = {"gmail": "#C92F45", "telegram": "#2A78D6", "discord": "#B07A00"}
+CHANNEL_COLOR = {"gmail": "#C92F45", "telegram": "#2A78D6"}
 
 
 def percent(rate) -> str:
@@ -648,10 +648,8 @@ def profile_page() -> None:
         st.caption("Utilisé partout où une plateforme n'a pas son propre profil.")
     elif channel == "gmail":
         st.caption("Laissé vide, c'est le profil général qui s'applique.")
-    elif channel == "telegram":
-        st.caption("Utilisé pour les conversations Telegram où vous avez activé les suggestions.")
     else:
-        st.caption("Plateforme pas encore branchée : ce profil servira dès sa connexion.")
+        st.caption("Utilisé pour les conversations Telegram où vous avez activé les suggestions.")
     response = call("GET", "/ai/profile", params={"channel": channel})
     if response.status_code != 200:
         st.error(error_message(response))
@@ -708,9 +706,6 @@ def accounts_page() -> None:
                 st.error(error_message(answer))
     if not any(a["channel"] == "telegram" and a["status"] == "active" for a in response.json()):
         telegram_login()
-    with st.container(key="platform-discord"):
-        st.html(f'<div class="platform off">{logo("discord")}<div><b>Discord</b><br>'
-                "<span>Pas encore disponible</span></div></div>")
 
 
 def telegram_login() -> None:

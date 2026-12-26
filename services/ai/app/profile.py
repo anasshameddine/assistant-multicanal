@@ -14,7 +14,7 @@ from app.security import get_current_user_id
 
 MAX_PROFILE_CHARS = 1500
 GENERAL = "general"
-Platform = Literal["general", "gmail", "telegram", "discord"]
+Platform = Literal["general", "gmail", "telegram"]
 
 router = APIRouter(prefix="/api/v1/ai", tags=["profile"])
 logger = logging.getLogger("ai.profile")

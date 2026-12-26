@@ -738,6 +738,33 @@ def ignore_form() -> None:
                 st.error(error_message(saved))
 
 
+def notification_settings() -> None:
+    st.subheader("Notifications sur Telegram", anchor=False)
+    response = call("GET", "/notifications/status")
+    if response.status_code != 200:
+        st.caption("Service de notification indisponible.")
+        return
+    state = response.json()
+    if not state["configured"]:
+        st.caption("Pour les activer : créez un bot avec @BotFather, mettez son jeton dans .env "
+                   "(TELEGRAM_BOT_TOKEN), puis relancez l'application.")
+    elif state["linked"]:
+        st.caption(f"Activées : @{state['bot']} vous envoie chaque réponse à valider.")
+        if st.button("Désactiver les notifications"):
+            call("DELETE", "/notifications/link")
+            st.rerun()
+    else:
+        st.caption("Le bot vous enverra l'expéditeur, un extrait du message et la réponse proposée : "
+                   "ces textes passent alors par les serveurs de Telegram.")
+        if st.button("Activer les notifications"):
+            answer = call("POST", "/notifications/link")
+            if answer.status_code == 200:
+                st.link_button("Ouvrir Telegram et appuyer sur Démarrer", answer.json()["url"], type="primary")
+                st.caption("Ce lien fonctionne une fois, pendant 10 minutes.")
+            else:
+                st.error(error_message(answer))
+
+
 def accounts_page() -> None:
     st.title("Mes comptes", anchor=False)
     lead("Les boîtes que l'assistant peut lire. Vous pouvez les déconnecter à tout moment.")
@@ -764,6 +791,7 @@ def accounts_page() -> None:
                 st.error(error_message(answer))
     if not any(a["channel"] == "telegram" and a["status"] == "active" for a in response.json()):
         telegram_login()
+    notification_settings()
 
 
 def telegram_login() -> None:

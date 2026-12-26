@@ -37,6 +37,16 @@ http:
         - headers
       service: suggestions
 
+    notification:
+      rule: "PathPrefix(`/api/v1/notifications`)"
+      entryPoints:
+        - web
+      middlewares:
+        - rate-limit
+        - body-limit
+        - headers
+      service: notification
+
   middlewares:
     # Inscription et connexion : limite plus stricte contre la force brute.
     auth-rate-limit:
@@ -76,3 +86,7 @@ http:
       loadBalancer:
         servers:
           - url: "http://suggestions:8000"
+    notification:
+      loadBalancer:
+        servers:
+          - url: "http://notification:8000"

@@ -171,6 +171,28 @@ services:
       timeout: 5s
       retries: 5
 
+  notification:
+    <<: *hardening
+    build:
+      context: ./services/notification
+      target: runtime
+    restart: unless-stopped
+    environment:
+      <<: *rabbit-env
+      JWT_SECRET: ${JWT_SECRET}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    volumes:
+      - notificationdata:/data
+    mem_limit: 128m
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
   ui:
     <<: *hardening
     build:
@@ -213,3 +235,4 @@ volumes:
   pgdata:
   rabbitmqdata:
   mlflowdata:
+  notificationdata:

@@ -6,3 +6,4 @@ sqlalchemy[asyncio]>=2.0.30
 asyncpg>=0.29
 alembic>=1.13
 pyjwt>=2.8
+fpdf2>=2.8

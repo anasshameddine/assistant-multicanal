@@ -89,7 +89,7 @@ section[data-testid="stSidebar"] .stButton button[kind="primary"] { background: 
 [data-testid="stMain"] button img, [data-testid="stMain"] a img { height: 1.2em !important; max-height: none !important; vertical-align: -0.22em; margin-right: 0.35em; }
 
 /* ---------- Tableau de bord ---------- */
-.figures { display: grid; grid-template-columns: 1.4fr 1fr 1fr; border-block: 2px solid var(--ink); margin-bottom: 1.5rem; }
+.figures { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 2px solid var(--ink); margin-bottom: 1.5rem; }
 .figures div { padding: 1.1rem 1.4rem 1.2rem; border-left: 1px solid var(--line); }
 .figures div:first-child { border: 0; padding-left: 0; }
 .figures strong { display: block; font: 700 3rem/1.05 Gabarito, sans-serif; letter-spacing: -0.02em; }
@@ -138,3 +138,12 @@ section[data-testid="stSidebar"] .stButton button[kind="primary"] { background: 
 [data-testid="stFileUploaderDropzone"] button p::after { content: "Choisir un fichier"; font-size: 1rem; }
 [data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
 [data-testid="stCaptionContainer"] { opacity: 1 !important; color: var(--soft) !important; }
+
+.columns { display: flex; gap: 2px; height: 220px; margin: 0.6rem 0; }
+.columns > div { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: center; }
+.columns b { font-size: 0.85rem; height: 1.3rem; }
+.columns p { flex: 1; display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; margin: 0; border-bottom: 1px solid var(--line); }
+.columns i { width: 100%; max-width: 34px; min-height: 3px; }
+.columns i:last-child { border-radius: 4px 4px 0 0; }
+.columns > div:hover p { background: #e6edef; }
+.columns time { height: 1.4rem; font-size: 0.82rem; color: var(--soft); white-space: nowrap; }

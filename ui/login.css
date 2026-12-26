@@ -23,3 +23,5 @@
   .pitch { margin-bottom: 0.5rem; }
   .question, .st-key-board .sheet { display: none; }
 }
+.st-key-board .channels { display: flex; align-items: center; gap: .7rem; color: #cfe0da; margin: .4rem 0 1.4rem; }
+.st-key-board .channels img { width: 1.9rem; height: 1.9rem; background: #fff; border-radius: 50%; padding: .3rem; box-sizing: border-box; }

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app import broker
 from app.consumer import start_consumers
 from app.errors import ApiError
+from app.quotes import router as quotes_router
 from app.routes import router
 
 logging.basicConfig(level=logging.INFO)
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Suggestions service", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
+app.include_router(quotes_router)
 
 
 @app.exception_handler(ApiError)

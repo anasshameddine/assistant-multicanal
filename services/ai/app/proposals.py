@@ -31,6 +31,8 @@ async def build_proposal(
     reply, model, status = None, None, "no_reply_needed"
     if result.needs_reply:
         names = [str(n) for n in payload.get("attachments") or []]
+        history = [h for h in payload.get("history") or [] if isinstance(h, dict)]
+        extra = ({"attachments": names} if names else {}) | ({"history": history} if history else {})
         try:
             reply, model = await generator(
                 str(payload.get("sender", "")),
@@ -38,7 +40,7 @@ async def build_proposal(
                 str(payload.get("body", "")),
                 result.category,
                 profile,
-                **({"attachments": names} if names else {}),
+                **extra,
             )
             status = "generated"
         except LLMError as exc:

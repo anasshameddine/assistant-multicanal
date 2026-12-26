@@ -8,6 +8,7 @@ from app import broker
 from app.consumer import start_consumer
 from app.errors import ApiError
 from app.profile import router as profile_router
+from app.quote_lines import router as quote_router
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
 
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AI service", version="0.5.0", lifespan=lifespan)
 app.include_router(profile_router)
+app.include_router(quote_router)
 
 
 @app.exception_handler(ApiError)

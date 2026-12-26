@@ -1,5 +1,6 @@
 """Ecoute decision.made et envoie la reponse acceptee. Au plus un envoi par proposition."""
 
+import base64
 import json
 import logging
 import uuid
@@ -7,7 +8,9 @@ import uuid
 import httpx
 from sqlalchemy.exc import IntegrityError
 
-from app import broker, gmail_reader, gmail_sender
+from telethon import errors as telegram_errors
+
+from app import broker, gmail_reader, gmail_sender, telegram
 from app.crypto import decrypt_json
 from app.db import SessionLocal
 from app.events import Event
@@ -41,7 +44,8 @@ async def handle_decision(exchange, event: dict) -> None:
         if (
             account is None
             or str(account.user_id) != str(payload.get("user_id"))
-            or account.channel != "gmail"
+            or account.channel not in ("gmail", "telegram")
+            or account.channel != payload.get("channel", "gmail")
             or account.status != "active"
         ):
             log.warning("envoi impossible proposal_id=%s cause=compte", proposal_id)
@@ -58,6 +62,19 @@ async def handle_decision(exchange, event: dict) -> None:
             return
 
         attachment = payload.get("attachment")
+        if account.channel == "telegram":
+            sent = await _send_telegram(account, payload, proposal_id)
+            if sent is None:
+                return  # resultat inconnu : jamais de renvoi automatique
+            if not sent:
+                await session.delete(await session.get(SentReply, proposal_id))
+                await session.commit()
+                await _publish(exchange, "reply.failed", proposal_id, correlation_id)
+                return
+            log.info("reponse envoyee proposal_id=%s", proposal_id)
+            await _publish(exchange, "reply.sent", proposal_id, correlation_id)
+            return
+
         try:
             refresh_token = decrypt_json(account.credentials_encrypted)["refresh_token"]
             raw = gmail_sender.build_reply(
@@ -92,6 +109,31 @@ async def handle_decision(exchange, event: dict) -> None:
 
     log.info("reponse envoyee proposal_id=%s", proposal_id)
     await _publish(exchange, "reply.sent", proposal_id, correlation_id)
+
+
+async def _send_telegram(account, payload: dict, proposal_id: uuid.UUID) -> bool | None:
+    """True envoye, False rien n'est parti, None resultat inconnu."""
+    try:
+        client = await telegram.client_for(account)
+        chat_id = int(payload["thread_id"])
+        attachment = payload.get("attachment")
+        if attachment:
+            attachment = (str(attachment["name"]), base64.b64decode(attachment["content"], validate=True))
+        await telegram.person(client, chat_id)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("envoi refuse proposal_id=%s erreur=%s", proposal_id, type(exc).__name__)
+        return False
+    try:
+        await telegram.send(client, chat_id, str(payload.get("text") or ""), attachment)
+    except telegram_errors.RPCError as exc:
+        # Refus explicite de Telegram. Un texte en plusieurs messages peut etre parti en partie.
+        log.warning("envoi refuse proposal_id=%s erreur=%s", proposal_id, type(exc).__name__)
+        single = len(str(payload.get("text") or "")) <= telegram.MAX_CAPTION or not attachment
+        return False if single and len(str(payload.get("text") or "")) <= telegram.MAX_MESSAGE else None
+    except Exception:  # noqa: BLE001
+        log.error("envoi au resultat inconnu proposal_id=%s", proposal_id)
+        return None
+    return True
 
 
 class _Unknown(Exception):

@@ -4,12 +4,13 @@ import base64
 import os
 import re
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parseaddr
 from html import escape
 from pathlib import Path
 
 import httpx
+import pandas as pd
 import streamlit as st
 
 API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000/api/v1")
@@ -25,6 +26,7 @@ STATUS = {
 }
 
 CATEGORY = {
+    "demande_devis": "Demande de devis",
     "stage_pfe": "Stage PFE",
     "correction_cv": "Correction de CV",
     "rendu_travail": "Rendu de travail",
@@ -89,6 +91,8 @@ def when(value: str) -> str:
 
 
 def person(sender: str) -> tuple[str, str]:
+    if "@" not in sender:
+        return sender, ""
     name, address = parseaddr(sender)
     return name or address or sender, address
 
@@ -122,17 +126,20 @@ def login_page() -> None:
         with board, st.container(key="board"):
             st.html(
                 '<div class="brand"><img src="app/static/logo.svg" alt="">Assistant de réponses</div>'
-                '<div class="pitch">Vos étudiants écrivent.<br>Vous relisez, puis vous envoyez.</div>'
-                '<div class="question"><b>Un étudiant</b>'
-                "Monsieur, y aura-t-il une séance de rattrapage cette semaine ?</div>"
+                '<div class="pitch">On vous écrit.<br>Vous relisez, puis vous envoyez.</div>'
+                '<div class="channels"><img src="app/static/gmail.svg" alt="">'
+                '<img src="app/static/telegram.svg" alt="">'
+                '<span>Vos messageries réunies au même endroit</span></div>'
+                '<div class="question"><b>Un client, sur Telegram</b>'
+                "Bonjour, pouvez-vous m'envoyer un devis pour ces modifications&nbsp;?</div>"
                 '<div class="sheet"><div class="copy">Bonjour,\n'
-                "La date du rattrapage vous sera communiquée dès qu'elle sera fixée.\n"
+                "Oui, bien sûr. Je vous prépare le devis et je reviens vers vous.\n"
                 "Bien cordialement</div>"
                 '<img src="app/static/tick.svg" alt=""></div>'
             )
         with access, st.container(key="access"):
             st.title("Connexion", anchor=False)
-            lead("Seules les adresses autorisées peuvent entrer avec Google.")
+            lead("Accès réservé aux comptes autorisés.")
             # st.link_button ouvre un nouvel onglet : un lien simple reste dans le meme.
             st.html(f'<a class="google" href="{escape(GOOGLE_LOGIN_URL)}">'
                     '<img src="app/static/google.svg" alt="">Continuer avec Google</a>')
@@ -188,7 +195,8 @@ def show_message(item: dict, with_status: bool = False) -> None:
         st.html('<div class="label">Fichiers reçus</div>')
         for index, filename in enumerate(item["attachments"]):
             show_attachment(item, index, filename)
-        st.caption("Lus dans Gmail à votre demande, jamais enregistrés ni donnés à l'IA.")
+        source = CHANNEL.get(item["channel"], "la messagerie")
+        st.caption(f"Lus dans {source} à votre demande, jamais enregistrés ni donnés à l'IA.")
 
 
 def message_list(items: list[dict], state: str, with_status: bool = False) -> dict:
@@ -222,6 +230,154 @@ def decide(item_id: str, action: str, message: str, **kwargs) -> None:
     st.error(error_message(response))
 
 
+def quote_settings() -> dict | None:
+    response = call("GET", "/suggestions/quote-settings")
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return None
+    return response.json()
+
+
+def price_table(rows: list[dict], key: str, with_quantity: bool) -> list[dict]:
+    """Tableau modifiable ; renvoie les lignes completes."""
+    columns = ["Prestation", "Prix (DH)"] + (["Quantité"] if with_quantity else [])
+    frame = pd.DataFrame(rows, columns=columns).astype({c: "float" for c in columns[1:]})
+    config = {"Prestation": st.column_config.TextColumn(width="medium", max_chars=120)}
+    for column in columns[1:]:
+        config[column] = st.column_config.NumberColumn(min_value=0, step=1, width="small")
+    edited = st.data_editor(frame, key=key, column_config=config, num_rows="dynamic",
+                            hide_index=True, width="stretch")
+    return [row for row in edited.to_dict("records")
+            if isinstance(row["Prestation"], str) and row["Prestation"].strip()
+            and pd.notna(row["Prix (DH)"])]
+
+
+def find_requests(key: str, message: str, services: list[str]) -> None:
+    with st.spinner("L'assistant lit le message..."):
+        response = call("POST", "/ai/quote-lines", timeout=180,
+                        json={"message": message[:10000], "services": services})
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return
+    round_number = st.session_state.get(f"q-found-{key}", {}).get("round", 0) + 1
+    st.session_state[f"q-found-{key}"] = {"round": round_number, "requests": response.json()}
+
+
+def quote_builder(key: str, client: str, message: str = "") -> None:
+    """Choix des prestations puis PDF ; le resultat reste dans la session sous quote-<key>."""
+    settings = quote_settings()
+    if settings is None:
+        return
+    if not settings["name"]:
+        st.info("Renseignez d'abord votre nom et vos tarifs dans la page « Devis ».")
+        return
+    name = st.text_input("Client", client, key=f"q-client-{key}", max_chars=100)
+    details = st.text_input("Adresse ou ICE du client (facultatif)", key=f"q-details-{key}", max_chars=200)
+    services = [i["label"] for i in settings["items"]]
+    if message and services and st.button("Repérer les demandes du message", key=f"q-find-{key}",
+                                          icon=":material/checklist:"):
+        find_requests(key, message, services)
+    found = st.session_state.get(f"q-found-{key}", {"round": 0, "requests": []})
+    quantities = Counter()
+    for request in found["requests"]:
+        index = request["service"]
+        if index is not None and index < len(services):
+            quantities[index] += request["quantity"]
+    if found["round"]:
+        if not found["requests"]:
+            st.info("Aucune demande repérée : remplissez les quantités vous-même.")
+        for request in found["requests"]:
+            index = request["service"]
+            known = index is not None and index < len(services)
+            st.text(f"« {request['excerpt']} » : "
+                    + (services[index] if known else "hors grille, à chiffrer à la main"))
+        if found["requests"]:
+            st.caption("Proposition de l'IA : vérifiez chaque ligne avant de créer le devis.")
+    st.caption("Mettez une quantité sur les prestations voulues. Vous pouvez ajouter une ligne.")
+    rows = [{"Prestation": i["label"], "Prix (DH)": float(i["price"]), "Quantité": quantities[n]}
+            for n, i in enumerate(settings["items"])]
+    lines = [
+        {"label": r["Prestation"].strip(), "price": round(float(r["Prix (DH)"]), 2),
+         "quantity": round(float(r["Quantité"]), 2)}
+        for r in price_table(rows, f"q-lines-{key}-{found['round']}", True)
+        if pd.notna(r["Quantité"]) and r["Quantité"] > 0
+    ]
+    net = sum(line["price"] * line["quantity"] for line in lines)
+    total = net * (1 + float(settings["vat_rate"]) / 100)
+    if lines:
+        st.text(f"Total à payer : {total:,.2f} DH".replace(",", " ").replace(".", ","))
+    if st.button("Créer le devis", key=f"q-make-{key}", icon=":material/receipt_long:",
+                 disabled=not lines or not name.strip()):
+        response = call("POST", "/suggestions/quotes", timeout=30,
+                        json={"client_name": name.strip(), "client_details": details, "lines": lines})
+        if response.status_code != 200:
+            st.error(error_message(response))
+            return
+        number = response.headers.get("X-Quote-Number", "devis")
+        st.session_state[f"quote-{key}"] = (f"{number}.pdf", response.content)
+        st.rerun()
+
+
+def quote_preview(key: str) -> None:
+    filename, content = st.session_state[f"quote-{key}"]
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.download_button("Télécharger", content, file_name=filename, key=f"q-dl-{key}",
+                           icon=":material/download:")
+        if st.button("Retirer", key=f"q-drop-{key}"):
+            del st.session_state[f"quote-{key}"]
+            st.rerun()
+    st.pdf(content, height=500, key=f"q-pdf-{key}")
+
+
+def quote_page() -> None:
+    st.title("Devis", anchor=False)
+    lead("Les montants sont calculés par l'application à partir de vos tarifs, jamais par l'IA.")
+    view = st.segmented_control("Affichage", ["Nouveau devis", "Mes informations et tarifs"],
+                                default="Nouveau devis", required=True, label_visibility="collapsed")
+    if view != "Mes informations et tarifs":
+        quote_builder("new", "")
+        if "quote-new" in st.session_state:
+            st.html('<div class="label">Votre devis</div>')
+            quote_preview("new")
+        return
+    quote_settings_form()
+
+
+def quote_settings_form() -> None:
+    """Informations du vendeur et grille : affichees dans Devis et dans le profil Telegram."""
+    settings = quote_settings()
+    if settings is None:
+        return
+    with st.form("quote-settings", border=False):
+        left, right = st.columns(2)
+        data = {
+            "name": left.text_input("Nom ou raison sociale", settings["name"], max_chars=100),
+            "address": right.text_input("Adresse", settings["address"], max_chars=200),
+            "phone": left.text_input("Téléphone", settings["phone"], max_chars=40),
+            "email": right.text_input("E-mail", settings["email"], max_chars=100),
+            "ice": left.text_input("ICE", settings["ice"], max_chars=30),
+            "tax_id": right.text_input("Identifiant fiscal (IF)", settings["tax_id"], max_chars=30),
+            "trade_register": left.text_input("Registre de commerce (RC)", settings["trade_register"], max_chars=30),
+            "business_tax": right.text_input("Taxe professionnelle (TP)", settings["business_tax"], max_chars=30),
+        }
+        one, two, three = st.columns(3)
+        data["vat_rate"] = one.number_input("TVA (%)", 0.0, 30.0, float(settings["vat_rate"]), step=1.0)
+        data["deposit_rate"] = two.number_input("Acompte (%)", 0.0, 100.0, float(settings["deposit_rate"]), step=5.0)
+        data["validity_days"] = three.number_input("Validité (jours)", 1, 365, int(settings["validity_days"]))
+        data["terms"] = st.text_area("Conditions écrites sur le devis", settings["terms"], max_chars=600)
+        st.html('<div class="label">Grille tarifaire</div>')
+        rows = [{"Prestation": i["label"], "Prix (DH)": float(i["price"])} for i in settings["items"]]
+        items = price_table(rows, "grid", False)
+        if st.form_submit_button("Enregistrer", type="primary"):
+            data["items"] = [{"label": r["Prestation"].strip(), "price": round(float(r["Prix (DH)"]), 2)}
+                             for r in items]
+            saved = call("PUT", "/suggestions/quote-settings", json=data)
+            if saved.status_code == 200:
+                st.success("Informations enregistrées.")
+            else:
+                st.error(error_message(saved))
+
+
 def reply_form(item: dict) -> None:
     proposed = item["proposed_reply"] or ""
     st.html('<div class="label">Votre réponse</div>')
@@ -229,8 +385,18 @@ def reply_form(item: dict) -> None:
         st.info("Aucune réponse n'a pu être proposée : écrivez la vôtre.")
     text = st.text_area("Votre réponse", proposed, height=280, max_chars=5000,
                         key=f"reply-{item['id']}", label_visibility="collapsed")
-    upload = st.file_uploader("Joindre un fichier (5 Mo maximum)", key=f"up-{item['id']}")
+    key = item["id"]
+    with st.expander("Préparer un devis", icon=":material/receipt_long:"):
+        quote_builder(key, person(item["sender"])[0], f"{item['subject']}\n{item['body']}")
+    quote = st.session_state.get(f"quote-{key}")
+    upload = None
     extra, too_big = {}, False
+    if quote:
+        st.success(f"Le devis {quote[0]} sera joint à la réponse.")
+        quote_preview(key)
+        extra = {"attachment": {"name": quote[0], "content": base64.b64encode(quote[1]).decode()}}
+    else:
+        upload = st.file_uploader("Joindre un fichier (5 Mo maximum)", key=f"up-{item['id']}")
     if upload is not None:
         too_big = upload.size > MAX_FILE
         if too_big:
@@ -328,23 +494,102 @@ def history_page() -> None:
             st.text("Fichier joint : " + item["reply_attachment"])
 
 
+PERIODS = {7: "7 jours", 30: "30 jours", 90: "90 jours", 0: "Tout"}
+CHANNEL_COLOR = {"gmail": "#C92F45", "telegram": "#2A78D6", "discord": "#B07A00"}
+
+
+def percent(rate) -> str:
+    return "–" if rate is None else f"{rate * 100:.0f} %"
+
+
+def duration(seconds) -> str:
+    if seconds is None:
+        return "–"
+    if seconds < 3600:
+        return f"{seconds / 60:.0f} min"
+    return f"{seconds / 3600:.1f} h".replace(".", ",") if seconds < 86400 else f"{seconds / 86400:.0f} j"
+
+
+def bars(rows: list[tuple[str, int]]) -> None:
+    top = max(n for _, n in rows)
+    st.html('<div class="bars">' + "".join(
+        f'<span>{escape(name)}</span><i style="width:{100 * n / top:.0f}%"></i><b>{n}</b>'
+        for name, n in rows
+    ) + "</div>")
+
+
+def timeline(per_day: list[dict], days: int) -> tuple[list[tuple[str, dict]], str]:
+    """Une colonne par jour, ou par semaine au-dela de 45 jours ; les jours vides restent visibles."""
+    counts = {date.fromisoformat(d["date"]): d["counts"] for d in per_day}
+    today = datetime.now(timezone.utc).date()
+    first = today - timedelta(days=days - 1) if days else min(counts, default=today)
+    step = 7 if (today - first).days >= 45 else 1
+    columns = []
+    start = first
+    while start <= today:
+        total = Counter()
+        for offset in range(step):
+            total.update(counts.get(start + timedelta(days=offset), {}))
+        columns.append((f"{start.day} {MONTHS[start.month - 1]}", dict(total)))
+        start += timedelta(days=step)
+    return columns, "par semaine" if step == 7 else "par jour"
+
+
+def volume_chart(columns: list[tuple[str, dict]], channels: list[str]) -> None:
+    top = max(sum(c.values()) for _, c in columns) or 1
+    every = max(1, round(len(columns) / 7))
+    html = []
+    for index, (label, counts) in enumerate(columns):
+        total = sum(counts.values())
+        detail = ", ".join(f"{CHANNEL.get(c, c)} : {counts[c]}" for c in channels if counts.get(c))
+        parts = "".join(
+            f'<i style="height:{100 * counts[c] / top:.1f}%;background:{CHANNEL_COLOR.get(c, "#52617A")}"></i>'
+            for c in channels if counts.get(c))
+        html.append(f'<div title="{label} : {total} message(s){" — " + detail if detail else ""}">'
+                    f'<b>{total or ""}</b><p>{parts}</p><time>{label if index % every == 0 else ""}</time></div>')
+    legend = "".join(f'<span style="--c:{CHANNEL_COLOR.get(c, "#52617A")}">{CHANNEL.get(c, c)}</span>'
+                     for c in channels)
+    st.html(f'<div class="columns">{"".join(html)}</div><div class="legend">{legend}</div>')
+
+
 def dashboard_page() -> None:
     st.title("Tableau de bord", anchor=False)
-    response, history = call("GET", "/stats"), call("GET", "/messages", params={"limit": 200})
-    for answer in (response, history):
-        if answer.status_code != 200:
-            st.error(error_message(answer))
-            return
+    one, two, three = st.columns([1.3, 1.3, 1])
+    channel = one.segmented_control("Plateforme", ["", "gmail", "telegram"], default="",
+                                    format_func=lambda c: CHANNEL.get(c, "Toutes"), key="dash-channel")
+    days = two.segmented_control("Période", list(PERIODS), default=30, format_func=PERIODS.get,
+                                 key="dash-days")
+    category = three.selectbox("Type de demande", [""] + list(CATEGORY), key="dash-category",
+                               format_func=lambda c: CATEGORY.get(c, "Toutes"))
+    days = 30 if days is None else days
+    params = {k: v for k, v in (("channel", channel), ("days", days), ("category", category)) if v}
+    response = call("GET", "/stats", params=params)
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return
     data = response.json()
-    rate, delay = data["acceptance_rate"], data["mean_decision_seconds"]
-    st.html(
-        '<div class="figures">'
-        f"<div><strong>{'–' if rate is None else f'{rate:.0%}'.replace('%', ' %')}</strong>"
-        "<span>des réponses acceptées sans modification</span></div>"
-        f"<div><strong>{data['pending']}</strong><span>en attente de votre avis</span></div>"
-        f"<div><strong>{'–' if delay is None else f'{delay / 60:.0f} min'}</strong>"
-        "<span>en moyenne avant votre décision</span></div></div>"
-    )
+    if not data["total"]:
+        empty("Aucun message sur cette sélection", "Choisissez une période plus longue ou retirez un filtre.")
+        return
+
+    previous = data["previous_total"]
+    compared = "messages reçus" if previous is None else f"messages reçus ({previous} la période d'avant)"
+    urgent = data["urgent_pending"]
+    waiting_text = f"en attente, dont {urgent} urgent{'s' if urgent > 1 else ''}" if urgent else "en attente"
+    figures = [
+        (data["total"], compared),
+        (data["pending"], waiting_text),
+        (percent(data["acceptance_rate"]), "acceptées sans modification"),
+        (duration(data["mean_decision_seconds"]), "en moyenne avant votre décision"),
+    ]
+    st.html('<div class="figures">' + "".join(
+        f"<div><strong>{value}</strong><span>{text}</span></div>" for value, text in figures) + "</div>")
+
+    columns, unit = timeline(data["per_day"], days)
+    channels = [c for c in CHANNEL if c in data["by_channel"]]
+    st.subheader(f"Messages reçus {unit}", anchor=False)
+    volume_chart(columns, channels)
+
     left, right = st.columns(2, gap="large")
     with left:
         st.subheader("Vos décisions", anchor=False)
@@ -359,17 +604,36 @@ def dashboard_page() -> None:
                 ) + "</div>"
             )
         else:
-            st.caption("Aucune décision pour le moment.")
+            st.caption("Aucune décision sur cette sélection.")
+        st.caption(f"{data['sent']} réponses envoyées, {data['ignored']} messages sans réponse nécessaire, "
+                   f"{data['uncertain']} au tri incertain, {data['suspicious']} suspect(s).")
     with right:
         st.subheader("Ce qu'on vous demande", anchor=False)
-        counts = Counter(CATEGORY.get(i["category"], "Autre") for i in history.json()).most_common()
-        if counts:
-            st.html('<div class="bars">' + "".join(
-                f'<span>{name}</span><i style="width:{100 * n / counts[0][1]:.0f}%"></i><b>{n}</b>'
-                for name, n in counts
-            ) + "</div>")
-        else:
-            st.caption("Aucun message pour le moment.")
+        counts = Counter()
+        for name, n in data["by_category"].items():
+            counts[CATEGORY.get(name, "Autre")] += n
+        bars(counts.most_common())
+
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.subheader("Par plateforme", anchor=False)
+        st.dataframe(pd.DataFrame([{
+            "Plateforme": CHANNEL.get(c, c), "Reçus": data["channels"][c]["total"],
+            "En attente": data["channels"][c]["pending"],
+            "Acceptées telles quelles": percent(data["channels"][c]["acceptance_rate"]),
+            "Délai moyen": duration(data["channels"][c]["mean_decision_seconds"]),
+        } for c in channels]), hide_index=True, width="stretch")
+    with right:
+        st.subheader("Qui vous écrit le plus", anchor=False)
+        if data["top_senders"]:
+            bars([(person(s["sender"])[0][:40], s["count"]) for s in data["top_senders"]])
+
+    table = pd.DataFrame([{"Date (début)": label, **{CHANNEL.get(c, c): counts.get(c, 0) for c in channels}}
+                          for label, counts in columns])
+    with st.expander("Voir les chiffres en tableau"):
+        st.dataframe(table, hide_index=True, width="stretch")
+        st.download_button("Télécharger en CSV", table.to_csv(index=False).encode("utf-8-sig"),
+                           "messages.csv", "text/csv", icon=":material/download:")
 
 
 def profile_page() -> None:
@@ -384,6 +648,8 @@ def profile_page() -> None:
         st.caption("Utilisé partout où une plateforme n'a pas son propre profil.")
     elif channel == "gmail":
         st.caption("Laissé vide, c'est le profil général qui s'applique.")
+    elif channel == "telegram":
+        st.caption("Utilisé pour les conversations Telegram où vous avez activé les suggestions.")
     else:
         st.caption("Plateforme pas encore branchée : ce profil servira dès sa connexion.")
     response = call("GET", "/ai/profile", params={"channel": channel})
@@ -410,6 +676,10 @@ def profile_page() -> None:
                 st.success("Profil enregistré. Il s'applique aux prochains messages.")
             else:
                 st.error(error_message(saved))
+    if channel == "telegram":
+        st.subheader("Informations écrites sur vos devis", anchor=False)
+        st.caption("Le nom du client se choisit à la création de chaque devis.")
+        quote_settings_form()
 
 
 def accounts_page() -> None:
@@ -436,10 +706,135 @@ def accounts_page() -> None:
                 st.link_button("Autoriser chez Google", answer.json()["authorization_url"], type="primary")
             else:
                 st.error(error_message(answer))
-    for channel in ("telegram", "discord"):
-        with st.container(key=f"platform-{channel}"):
-            st.html(f'<div class="platform off">{logo(channel)}<div><b>{CHANNEL[channel]}</b><br>'
-                    "<span>Pas encore disponible</span></div></div>")
+    if not any(a["channel"] == "telegram" and a["status"] == "active" for a in response.json()):
+        telegram_login()
+    with st.container(key="platform-discord"):
+        st.html(f'<div class="platform off">{logo("discord")}<div><b>Discord</b><br>'
+                "<span>Pas encore disponible</span></div></div>")
+
+
+def telegram_login() -> None:
+    """Numero, code, puis mot de passe de verification si le compte en a un."""
+    with st.container(key="platform-telegram"):
+        st.html(f'<div class="platform">{logo("telegram")}<div><b>Ajouter un compte Telegram</b><br>'
+                "<span>Discussions privées seulement. L'IA n'intervient que pour les personnes "
+                "que vous activez.</span></div></div>")
+    status = call("GET", "/channels/telegram/status")
+    if status.status_code != 200 or not status.json().get("configured"):
+        st.info("Ajoutez TELEGRAM_API_ID et TELEGRAM_API_HASH dans le fichier .env, puis relancez.")
+        return
+    step = st.session_state.get("tg_step", "phone")
+    fields = {
+        "phone": ("Numéro du compte, avec l'indicatif (+212...)", "start", "Recevoir le code"),
+        "code": ("Code reçu dans Telegram ou par SMS", "code", "Valider le code"),
+        "password": ("Mot de passe de vérification en deux étapes", "password", "Se connecter"),
+    }
+    label, action, button = fields[step]
+    with st.form(f"tg-{step}", clear_on_submit=True, border=False):
+        value = st.text_input(label, type="password" if step == "password" else "default")
+        submitted = st.form_submit_button(button, type="primary")
+    if step != "phone" and st.button("Recommencer", key="tg-restart"):
+        st.session_state.tg_step = "phone"
+        st.rerun()
+    if not submitted or not value:
+        return
+    if step != "password":
+        value = value.replace(" ", "")
+    response = call("POST", f"/channels/telegram/login/{action}", timeout=60, json={step: value})
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return
+    result = response.json()["status"]
+    if result == "connected":
+        st.session_state.pop("tg_step", None)
+        st.session_state.flash = "Telegram connecté."
+    else:
+        st.session_state.tg_step = "code" if result == "code_sent" else "password"
+    st.rerun()
+
+
+def consent_label(chat: dict) -> str:
+    if chat["enabled"]:
+        return "  (suggestions activées)"
+    return {"pending": "  (accord demandé)", "declined": "  (sans accord)"}.get(chat.get("consent"), "")
+
+
+def telegram_consent_form() -> None:
+    saved = call("GET", "/channels/telegram/consent-settings")
+    if saved.status_code != 200:
+        return
+    current = saved.json()
+    state = "activée" if current["auto"] else "désactivée"
+    with st.expander(f"Demande d'accord automatique ({state})"):
+        with st.form("tg-consent", border=False):
+            auto = st.toggle("Envoyer cette demande aux personnes qui m'écrivent", value=current["auto"])
+            message = st.text_area("Message envoyé", value=current["message"], max_chars=1000, height=150)
+            st.caption("Une seule fois par personne, 20 demandes par jour au maximum. La conversation "
+                       "s'active quand la personne répond OUI.")
+            if st.form_submit_button("Enregistrer", type="primary"):
+                done = call("PUT", "/channels/telegram/consent-settings",
+                            json={"auto": auto, "message": message})
+                if done.status_code == 204:
+                    st.session_state.flash = "Réglage enregistré."
+                    st.rerun()
+                st.error(error_message(done))
+
+
+def telegram_page() -> None:
+    st.title("Telegram", anchor=False)
+    lead("Vos discussions privées. L'IA ne lit que celles où la personne a donné son accord.")
+    response = call("GET", "/channels/telegram/chats", timeout=60)
+    if response.status_code == 404:
+        empty("Telegram n'est pas connecté", "Ajoutez votre compte dans « Mes comptes ».")
+        return
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return
+    telegram_consent_form()
+    chats = {c["chat_id"]: c for c in response.json()}
+    if not chats:
+        empty("Aucune discussion privée", "Les personnes qui vous écrivent apparaîtront ici.")
+        return
+    chat_id = st.selectbox(
+        "Conversation", list(chats),
+        format_func=lambda i: chats[i]["name"] + consent_label(chats[i]),
+    )
+    chat = chats[chat_id]
+    path = f"/channels/telegram/chats/{chat_id}"
+
+    with st.container(key="reader"):
+        if chat["enabled"]:
+            st.success("Suggestions activées : les nouveaux messages arrivent dans « À valider ».")
+            if st.button("Désactiver les suggestions", key=f"tg-off-{chat_id}"):
+                call("DELETE", f"{path}/suggestions")
+                st.rerun()
+        else:
+            agreed = st.checkbox("Cette personne a accepté que l'IA lise nos messages, y compris les derniers "
+                                 "échanges, pour me proposer des réponses", key=f"tg-agree-{chat_id}")
+            if st.button("Activer les suggestions", key=f"tg-on-{chat_id}", type="primary",
+                         disabled=not agreed):
+                done = call("PUT", f"{path}/suggestions", json={"consent": True}, timeout=60)
+                if done.status_code == 204:
+                    st.rerun()
+                st.error(error_message(done))
+
+        history = call("GET", f"{path}/messages", timeout=60)
+        if history.status_code != 200:
+            st.error(error_message(history))
+            return
+        for message in history.json():
+            who = "Vous" if message["mine"] else chat["name"]
+            files = "".join(f"\n[fichier : {name}]" for name in message["files"])
+            st.html(f'<div class="label">{escape(who)} · {when(message["date"])}</div>'
+                    f'<div class="letter">{escape(message["text"] + files)}</div>')
+        with st.form(f"tg-send-{chat_id}", clear_on_submit=True, border=False):
+            text = st.text_area("Écrire vous-même", max_chars=5000)
+            if st.form_submit_button("Envoyer", type="primary", icon=":material/send:") and text.strip():
+                sent = call("POST", f"{path}/send", json={"text": text}, timeout=60)
+                if sent.status_code == 204:
+                    st.session_state.flash = "Message envoyé."
+                    st.rerun()
+                st.error(error_message(sent))
 
 
 css("style.css")
@@ -468,6 +863,8 @@ PENDING = waiting.json() if waiting.status_code == 200 else []
 PAGES = {
     "À valider": (pending_page, ":material/rate_review:"),
     "Historique": (history_page, ":material/history:"),
+    "Telegram": (telegram_page, ":material/forum:"),
+    "Devis": (quote_page, ":material/receipt_long:"),
     "Tableau de bord": (dashboard_page, ":material/bar_chart:"),
     "Mon profil": (profile_page, ":material/edit_note:"),
     "Mes comptes": (accounts_page, ":material/link:"),

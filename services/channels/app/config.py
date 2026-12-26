@@ -25,6 +25,11 @@ class Settings(BaseSettings):
 
     gmail_poll_seconds: int = 60
 
+    # Texte : une valeur vide ou fausse desactive Telegram sans bloquer le service.
+    telegram_api_id: str = ""
+    telegram_api_hash: str = ""
+    telegram_poll_seconds: int = 20
+
     @property
     def rabbitmq_url(self) -> str:
         return (

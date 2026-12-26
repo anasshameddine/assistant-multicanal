@@ -109,3 +109,26 @@ def test_file_name_is_kept_but_not_its_content():
         assert proposal.reply_attachment is None
 
     run(scenario)
+
+
+def test_statistics_can_be_filtered():
+    async def scenario(session):
+        gmail, telegram = make_event(), make_event()
+        telegram["payload"].update(channel="telegram", category="demande_devis", urgency="high")
+        for event in (gmail, telegram):
+            await service.store_proposal(session, event)
+        await service.decide(session, USER_A, uuid.UUID(gmail["id"]), "accepted")
+
+        everything = await service.statistics(session, USER_A, days=7)
+        assert everything["total"] == 2 and everything["previous_total"] == 0
+        assert everything["by_channel"] == {"gmail": 1, "telegram": 1}
+        assert everything["channels"]["gmail"]["acceptance_rate"] == 1.0
+        assert everything["per_day"][0]["counts"] == {"gmail": 1, "telegram": 1}
+
+        only = await service.statistics(session, USER_A, channel="telegram")
+        assert (only["total"], only["pending"], only["urgent_pending"]) == (1, 1, 1)
+        assert only["previous_total"] is None
+        assert (await service.statistics(session, USER_A, category="demande_devis"))["total"] == 1
+        assert (await service.statistics(session, USER_B))["total"] == 0
+
+    run(scenario)

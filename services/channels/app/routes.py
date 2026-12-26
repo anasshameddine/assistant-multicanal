@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import telegram
 from app.db import get_session
 from app.errors import ApiError
 from app.models import ConnectedAccount
@@ -32,6 +33,9 @@ async def delete_account(
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    account = await session.get(ConnectedAccount, account_id)
+    if account and account.user_id == user_id and account.channel == "telegram":
+        await telegram.forget(account)
     # Le filtre sur user_id garantit qu'on ne supprime jamais le compte d'un autre.
     result = await session.execute(
         delete(ConnectedAccount).where(

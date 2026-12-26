@@ -5,6 +5,7 @@ from dataclasses import dataclass
 # Boite d'un enseignant : les categories suivent les demandes de ses etudiants.
 CATEGORIES = (
     "notification_auto",
+    "demande_devis",
     "stage_pfe",
     "correction_cv",
     "rendu_travail",
@@ -21,6 +22,7 @@ CATEGORIES = (
 _AUTOMATED_SENDER = re.compile(
     r"(^|[^a-z])(no-?reply|do-?not-?reply|newsletter|notifications?|mailer-daemon|alerts?)([^a-z]|$)"
 )
+_QUOTE = re.compile(r"\b(devis|tarifs?|combien (ca )?(coute|coutent)|vos prix|votre prix)\b")
 _CV_REVIEW = re.compile(
     r"\b(corrig\w*|correction|relire|relecture|avis|retour|ameliorer)\b.{0,60}\bcv\b"
     r"|\bcv\b.{0,60}\b(corrig\w*|correction|relire|relecture|avis|retour|ameliorer)\b"
@@ -99,6 +101,8 @@ def triage(sender: str, subject: str, body: str) -> Triage:
         and len(raw) < 200
     ):
         category, needs_reply = "remerciement", False
+    elif _QUOTE.search(text):
+        category, needs_reply = "demande_devis", True
     elif _CV_REVIEW.search(text):
         category, needs_reply = "correction_cv", True
     elif _INTERNSHIP.search(text):

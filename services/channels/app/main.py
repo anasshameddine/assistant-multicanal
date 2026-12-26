@@ -6,11 +6,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app import broker, poller, sender
+from app import broker, poller, sender, telegram_poller
 from app.errors import ApiError
 from app.routes import router
 from app.routes_attachments import router as attachments_router
 from app.routes_gmail import router as gmail_router
+from app.routes_telegram import router as telegram_router
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -23,8 +24,10 @@ async def lifespan(app: FastAPI):
     app.state.exchange = await broker.declare_exchange(channel)
     await sender.start_consumer(channel, app.state.exchange)
     task = asyncio.create_task(poller.run(app.state.exchange))
+    telegram_task = asyncio.create_task(telegram_poller.run(app.state.exchange))
     yield
     task.cancel()
+    telegram_task.cancel()
     await app.state.connection.close()
 
 
@@ -32,6 +35,7 @@ app = FastAPI(title="Channels service", version="0.5.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(gmail_router)
 app.include_router(attachments_router)
+app.include_router(telegram_router)
 
 
 @app.exception_handler(ApiError)

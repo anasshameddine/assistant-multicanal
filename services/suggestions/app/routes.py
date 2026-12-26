@@ -102,7 +102,10 @@ async def reject(
 
 @router.get("/stats")
 async def stats(
+    channel: str | None = None,
+    category: str | None = None,
+    days: int | None = Query(None, ge=1, le=366),
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    return await service.statistics(session, user_id)
+    return await service.statistics(session, user_id, channel, days, category)

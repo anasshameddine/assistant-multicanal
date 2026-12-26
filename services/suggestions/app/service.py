@@ -1,6 +1,8 @@
 """Regles metier : enregistrement, decision unique, statistiques."""
 
 import uuid
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -137,40 +139,77 @@ async def mark_sent(session: AsyncSession, event: dict) -> bool:
     return result.rowcount == 1
 
 
-async def statistics(session: AsyncSession, user_id: uuid.UUID) -> dict:
-    rows = await session.execute(
-        select(Proposal.status, Proposal.final_text, Proposal.proposed_reply, Proposal.channel)
-        .where(Proposal.user_id == user_id)
-    )
-    accepted = edited = rejected = pending = total = 0
-    channels: dict[str, int] = {}
-    for status, final_text, proposed, channel in rows:
-        total += 1
-        channels[channel] = channels.get(channel, 0) + 1
-        if status == "pending":
+async def statistics(
+    session: AsyncSession, user_id: uuid.UUID, channel: str | None = None,
+    days: int | None = None, category: str | None = None,
+) -> dict:
+    """Chiffres du tableau de bord. Les jours sont comptes en UTC (heure du Maroc)."""
+    query = select(
+        Proposal.status, Proposal.final_text, Proposal.proposed_reply, Proposal.channel,
+        Proposal.category, Proposal.urgency, Proposal.uncertain, Proposal.suspicious,
+        Proposal.sender, Proposal.created_at, Proposal.decided_at,
+    ).where(Proposal.user_id == user_id)
+    if channel:
+        query = query.where(Proposal.channel == channel)
+    if category:
+        query = query.where(Proposal.category == category)
+    rows = list(await session.execute(query))
+
+    previous = None
+    if days:
+        today = now().replace(hour=0, minute=0, second=0, microsecond=0)
+        start = today - timedelta(days=days - 1)
+        before = start - timedelta(days=days)
+        previous = sum(1 for r in rows if before <= _aware(r.created_at) < start)
+        rows = [r for r in rows if _aware(r.created_at) >= start]
+
+    result = _figures(rows)
+    result["previous_total"] = previous
+    result["urgent_pending"] = sum(r.status == "pending" and r.urgency == "high" for r in rows)
+    result["uncertain"] = sum(bool(r.uncertain) for r in rows)
+    result["suspicious"] = sum(bool(r.suspicious) for r in rows)
+    result["by_channel"] = dict(Counter(r.channel for r in rows))
+    result["by_category"] = dict(Counter(r.category for r in rows))
+    result["channels"] = {
+        name: _figures([r for r in rows if r.channel == name]) for name in result["by_channel"]
+    }
+    per_day: dict[str, Counter] = {}
+    for r in rows:
+        per_day.setdefault(_aware(r.created_at).date().isoformat(), Counter())[r.channel] += 1
+    result["per_day"] = [{"date": day, "counts": dict(per_day[day])} for day in sorted(per_day)]
+    result["top_senders"] = [
+        {"sender": sender, "count": count}
+        for sender, count in Counter(r.sender for r in rows if r.sender).most_common(5)
+    ]
+    return result
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _figures(rows: list) -> dict:
+    accepted = edited = rejected = pending = ignored = sent = 0
+    for r in rows:
+        if r.status == "pending":
             pending += 1
-        elif status == "rejected":
+        elif r.status == "rejected":
             rejected += 1
-        elif status in ("accepted", "edited", "sent"):
-            if final_text == proposed:
+        elif r.status == "ignored":
+            ignored += 1
+        elif r.status in ("accepted", "edited", "sent"):
+            sent += r.status == "sent"
+            if r.final_text == r.proposed_reply:
                 accepted += 1
             else:
                 edited += 1
     decided = accepted + edited + rejected
-    times = await session.execute(
-        select(Proposal.created_at, Proposal.decided_at)
-        .where(Proposal.user_id == user_id, Proposal.decided_at.is_not(None))
-    )
-    delays = [(done - created).total_seconds() for created, done in times]
+    delays = [(_aware(r.decided_at) - _aware(r.created_at)).total_seconds() for r in rows if r.decided_at]
     return {
-        "total": total,
-        "pending": pending,
-        "accepted": accepted,
-        "edited": edited,
-        "rejected": rejected,
+        "total": len(rows), "pending": pending, "accepted": accepted, "edited": edited,
+        "rejected": rejected, "ignored": ignored, "sent": sent,
         "acceptance_rate": round(accepted / decided, 3) if decided else None,
         "mean_decision_seconds": round(sum(delays) / len(delays), 1) if delays else None,
-        "by_channel": channels,
     }
 
 

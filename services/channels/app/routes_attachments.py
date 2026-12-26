@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Path, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import gmail_reader
+from app import gmail_reader, telegram
 from app.crypto import decrypt_json
 from app.db import get_session
 from app.errors import ApiError
@@ -37,6 +37,8 @@ async def download_attachment(
     )
     if account is None:
         raise ApiError(404, "not_found", "Piece jointe introuvable")
+    if account.channel == "telegram":
+        return _file_response(await _telegram_file(account, external_id, index))
     refresh_token = decrypt_json(account.credentials_encrypted)["refresh_token"]
     try:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -50,6 +52,24 @@ async def download_attachment(
         raise ApiError(502, "google_unreachable", "Gmail n'a pas fourni le fichier")
     if found is None:
         raise ApiError(404, "not_found", "Piece jointe introuvable")
+    return _file_response(found)
+
+
+async def _telegram_file(account, external_id: str, index: int) -> tuple[str, bytes]:
+    try:
+        chat_id, message_id = (int(x) for x in external_id.split("-"))
+        client = await telegram.client_for(account)
+        found = await telegram.download(client, chat_id, message_id) if index == 0 else None
+    except OverflowError:
+        raise ApiError(413, "too_large", "Fichier trop gros : ouvrez-le dans Telegram")
+    except Exception:  # noqa: BLE001
+        raise ApiError(502, "telegram_error", "Telegram n'a pas fourni le fichier")
+    if found is None:
+        raise ApiError(404, "not_found", "Piece jointe introuvable")
+    return found
+
+
+def _file_response(found: tuple[str, bytes]) -> Response:
     name, content = found
     return Response(
         content,

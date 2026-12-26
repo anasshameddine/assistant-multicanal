@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -47,3 +47,14 @@ class Proposal(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class QuoteSettings(Base):
+    """Informations et grille tarifaire d'un utilisateur, et dernier numero de devis."""
+
+    __tablename__ = "quote_settings"
+    __table_args__ = {"schema": "suggestions"}
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    last_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

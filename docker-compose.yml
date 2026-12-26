@@ -4,6 +4,9 @@ x-auth-env: &auth-env
   POSTGRES_DB: ${POSTGRES_DB}
   AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
   JWT_SECRET: ${JWT_SECRET}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+  GOOGLE_ALLOWED_EMAILS: ${GOOGLE_ALLOWED_EMAILS:-anasshameddine2401@gmail.com,assistant.multicanal@gmail.com}
 
 x-rabbit-env: &rabbit-env
   RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
@@ -116,10 +119,15 @@ services:
       <<: *rabbit-env
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      POSTGRES_DB: ${POSTGRES_DB}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    mem_limit: 192m
+    mem_limit: 256m
     depends_on:
+      postgres:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
     healthcheck:

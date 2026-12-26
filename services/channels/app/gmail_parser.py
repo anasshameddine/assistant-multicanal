@@ -29,6 +29,19 @@ def _html_to_text(source: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", " ", source))
 
 
+def attachment_parts(part: dict) -> list[tuple[str, dict]]:
+    """(nom, partie MIME) des fichiers joints ; les images integrees sont ignorees."""
+    headers = {h["name"].lower(): h["value"] for h in part.get("headers", [])}
+    name = " ".join(str(part.get("filename") or "").split())[:200]
+    inline_image = str(part.get("mimeType", "")).startswith("image/") and headers.get(
+        "content-disposition", ""
+    ).lower().startswith("inline")
+    found = [(name, part)] if name and not inline_image else []
+    for child in part.get("parts", []):
+        found += attachment_parts(child)
+    return found
+
+
 def parse_message(message: dict) -> dict:
     payload = message.get("payload", {})
     headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}
@@ -45,4 +58,5 @@ def parse_message(message: dict) -> dict:
         "sender": headers.get("from", ""),
         "subject": headers.get("subject", ""),
         "body": body[:MAX_BODY_CHARS],
+        "attachments": [name for name, _ in attachment_parts(payload)[:10]],
     }

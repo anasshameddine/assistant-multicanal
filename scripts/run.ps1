@@ -29,6 +29,7 @@ Step "passerelle" "docker compose restart traefik"
 Write-Host "Attente de 45 s..."
 Start-Sleep -Seconds 45
 Step "services" "docker compose ps"
+Step "tests auth" "docker compose --profile test run --rm --build auth-test"
 Step "logs channels" "docker compose logs --tail 60 channels | findstr /v health"
 Step "logs ai" "docker compose logs --tail 60 ai | findstr /v health"
 Step "logs suggestions" "docker compose logs --tail 60 suggestions | findstr /v health"

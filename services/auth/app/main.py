@@ -3,10 +3,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.errors import ApiError
+from app.google import router as google_router
 from app.routes import router
 
 app = FastAPI(title="Auth service", version="0.2.0")
 app.include_router(router)
+app.include_router(google_router)
 
 
 @app.exception_handler(ApiError)

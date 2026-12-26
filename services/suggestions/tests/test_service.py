@@ -23,7 +23,7 @@ def make_event(needs_reply=True, reply="Bonjour"):
             "channel": "gmail",
             "external_id": uuid.uuid4().hex,
             "sender": "client@example.com",
-            "category": "devis_commercial",
+            "category": "support_cours",
             "urgency": "normal",
             "needs_reply": needs_reply,
             "proposed_reply": reply,

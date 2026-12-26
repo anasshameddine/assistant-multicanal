@@ -18,21 +18,27 @@ _COPIED = (
     "sender",
     "subject",
     "body",
+    "attachments",
 )
 
 logger = logging.getLogger("ai.proposals")
 
 
-async def build_proposal(source: dict, result: Triage, generator=generate_reply) -> Event:
+async def build_proposal(
+    source: dict, result: Triage, generator=generate_reply, profile: str = ""
+) -> Event:
     payload = source.get("payload") or {}
     reply, model, status = None, None, "no_reply_needed"
     if result.needs_reply:
+        names = [str(n) for n in payload.get("attachments") or []]
         try:
             reply, model = await generator(
                 str(payload.get("sender", "")),
                 str(payload.get("subject", "")),
                 str(payload.get("body", "")),
                 result.category,
+                profile,
+                **({"attachments": names} if names else {}),
             )
             status = "generated"
         except LLMError as exc:

@@ -28,6 +28,7 @@ async def store_proposal(session: AsyncSession, event: dict) -> bool:
             sender=str(p.get("sender") or ""),
             subject=str(p.get("subject") or ""),
             body=str(p.get("body") or ""),
+            attachments=[str(n)[:200] for n in (p.get("attachments") or [])][:10],
             category=str(p["category"]),
             urgency=str(p["urgency"]),
             needs_reply=bool(p["needs_reply"]),

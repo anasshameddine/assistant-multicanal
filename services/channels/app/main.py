@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app import broker, poller, sender
 from app.errors import ApiError
 from app.routes import router
+from app.routes_attachments import router as attachments_router
 from app.routes_gmail import router as gmail_router
 
 logging.basicConfig(level=logging.INFO)
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Channels service", version="0.5.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(gmail_router)
+app.include_router(attachments_router)
 
 
 @app.exception_handler(ApiError)

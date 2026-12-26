@@ -63,7 +63,9 @@ async def token(
             {"Retry-After": str(retry_after)},
         )
 
-    password_ok = await verify_password(user.password_hash, body.password)
+    # Un compte Google n'a pas de mot de passe : on verifie le faux hachage.
+    password_ok = await verify_password(user.password_hash or DUMMY_HASH, body.password)
+    password_ok = password_ok and user.password_hash is not None
     if not (password_ok and user.is_active):
         user.failed_attempts += 1
         if user.failed_attempts >= settings.max_failed_attempts:

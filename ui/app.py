@@ -6,6 +6,8 @@ import httpx
 import streamlit as st
 
 API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000/api/v1")
+# Adresse vue par le navigateur (API_URL est l'adresse interne a Docker).
+GOOGLE_LOGIN_URL = os.environ.get("PUBLIC_API_URL", "http://127.0.0.1:8000/api/v1") + "/auth/google/login"
 STATUS = {
     "pending": "En attente",
     "accepted": "Acceptée, envoi en cours",
@@ -22,8 +24,9 @@ def call(method: str, path: str, **kwargs):
     headers = {}
     if "token" in st.session_state:
         headers["Authorization"] = f"Bearer {st.session_state.token}"
+    kwargs.setdefault("timeout", 15)
     try:
-        response = httpx.request(method, API_URL + path, headers=headers, timeout=15, **kwargs)
+        response = httpx.request(method, API_URL + path, headers=headers, **kwargs)
     except httpx.HTTPError:
         st.error("Le serveur est injoignable.")
         st.stop()
@@ -42,6 +45,8 @@ def error_message(response) -> str:
 
 def login_page() -> None:
     st.title("Assistant de réponses")
+    st.link_button("Continuer avec Google", GOOGLE_LOGIN_URL, type="primary")
+    st.caption("Ou avec une adresse e-mail et un mot de passe :")
     with st.form("login"):
         email = st.text_input("Adresse e-mail")
         password = st.text_input("Mot de passe", type="password")
@@ -53,11 +58,36 @@ def login_page() -> None:
             st.error(error_message(response))
 
 
+def show_attachment(item: dict, index: int, name: str) -> None:
+    key = f"file-{item['id']}-{index}"
+    st.text(name)
+    if key not in st.session_state:
+        if not st.button("Ouvrir", key=f"open-{key}"):
+            return
+        path = (f"/channels/accounts/{item['account_id']}/messages/"
+                f"{item['external_id']}/attachments/{index}")
+        response = call("GET", path, timeout=60)
+        if response.status_code != 200:
+            st.error(error_message(response))
+            return
+        st.session_state[key] = response.content
+    content = st.session_state[key]
+    st.download_button("Télécharger", content, file_name=name, key=f"dl-{key}")
+    if content.startswith(b"%PDF"):
+        st.pdf(content, height=500, key=f"pdf-{key}")
+    elif name.lower().endswith((".png", ".jpg", ".jpeg")):
+        st.image(content)
+
+
 def show_message(item: dict) -> None:
     # st.text : le contenu recu n'est jamais interprete (ni markdown, ni HTML).
     st.text(f"De : {item['sender']}")
     st.text(f"Objet : {item['subject']}")
     st.text_area("Message reçu", item["body"], disabled=True, key=f"body-{item['id']}")
+    if item.get("attachments"):
+        st.caption("Pièces jointes : lues dans Gmail à votre demande, jamais enregistrées ni données à l'IA.")
+        for index, name in enumerate(item["attachments"]):
+            show_attachment(item, index, name)
 
 
 def decide(item_id: str, action: str, **kwargs) -> None:
@@ -132,17 +162,76 @@ def dashboard_page() -> None:
     )
 
 
+def profile_page() -> None:
+    response = call("GET", "/ai/profile")
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return
+    st.write("L'assistant s'en sert pour répondre à ta place. N'y mets ni mot de passe ni numéro de carte.")
+    with st.form("profile"):
+        content = st.text_area(
+            "Qui es-tu et comment veux-tu répondre ?",
+            response.json()["content"],
+            height=220,
+            max_chars=1500,
+            placeholder=(
+                "Je m'appelle ... Je suis ... (étudiant, gérant de ...).\n"
+                "Cette boîte sert à ... (travail, études, personnel).\n"
+                "Ton : vouvoiement, court et cordial. Je signe : ...\n"
+                "Pour un devis : demander le besoin précis et le délai."
+            ),
+        )
+        if st.form_submit_button("Enregistrer"):
+            saved = call("PUT", "/ai/profile", json={"content": content})
+            if saved.status_code == 200:
+                st.success("Profil enregistré. Il s'applique aux prochains messages.")
+            else:
+                st.error(error_message(saved))
+
+
+def accounts_page() -> None:
+    response = call("GET", "/channels/accounts")
+    if response.status_code != 200:
+        st.error(error_message(response))
+        return
+    accounts = response.json()
+    if not accounts:
+        st.info("Aucune boîte reliée.")
+    for account in accounts:
+        with st.container(border=True):
+            st.text(f"{account['channel']} · {account['label']} · {account['status']}")
+            if st.button("Déconnecter", key=f"d-{account['id']}"):
+                call("DELETE", f"/channels/accounts/{account['id']}")
+                st.rerun()
+    if st.button("Connecter une boîte Gmail"):
+        answer = call("POST", "/channels/gmail/connect")
+        if answer.status_code == 200:
+            st.link_button("Autoriser chez Google", answer.json()["authorization_url"], type="primary")
+        else:
+            st.error(error_message(answer))
+
+
+if "code" in st.query_params:
+    code = st.query_params["code"]
+    st.query_params.clear()
+    answer = call("POST", "/auth/google/exchange", json={"code": code})
+    if answer.status_code == 200:
+        st.session_state.token = answer.json()["access_token"]
+    else:
+        st.error(error_message(answer))
+
 if "token" not in st.session_state:
     login_page()
     st.stop()
 
 if "flash" in st.session_state:
     st.success(st.session_state.pop("flash"))
-page = st.sidebar.radio("Menu", ["À valider", "Historique", "Tableau de bord"])
+page = st.sidebar.radio("Menu", ["À valider", "Historique", "Tableau de bord", "Mon profil", "Mes comptes"])
 if st.sidebar.button("Actualiser"):
     st.rerun()
 if st.sidebar.button("Se déconnecter"):
     st.session_state.clear()
     st.rerun()
 st.title(page)
-{"À valider": pending_page, "Historique": history_page, "Tableau de bord": dashboard_page}[page]()
+{"À valider": pending_page, "Historique": history_page, "Tableau de bord": dashboard_page,
+ "Mon profil": profile_page, "Mes comptes": accounts_page}[page]()

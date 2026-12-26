@@ -2,12 +2,18 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+# Boite d'un enseignant : les categories suivent les demandes de ses etudiants.
 CATEGORIES = (
     "notification_auto",
+    "stage_pfe",
+    "correction_cv",
+    "rendu_travail",
+    "rattrapage",
+    "examen",
+    "support_cours",
     "reclamation",
     "remerciement",
     "rendez_vous",
-    "devis_commercial",
     "demande_info",
     "autre",
 )
@@ -15,17 +21,32 @@ CATEGORIES = (
 _AUTOMATED_SENDER = re.compile(
     r"(^|[^a-z])(no-?reply|do-?not-?reply|newsletter|notifications?|mailer-daemon|alerts?)([^a-z]|$)"
 )
+_CV_REVIEW = re.compile(
+    r"\b(corrig\w*|correction|relire|relecture|avis|retour|ameliorer)\b.{0,60}\bcv\b"
+    r"|\bcv\b.{0,60}\b(corrig\w*|correction|relire|relecture|avis|retour|ameliorer)\b"
+)
+_INTERNSHIP = re.compile(r"\b(stages?|stagiaire|pfe|embauche|alternance)\b")
+_SUBMISSION = re.compile(
+    r"github\.com|\bgithub\b|compte[- ]rendu"
+    r"|\b(ci-joint|voici|je vous envoie|je vous transmets)\b.{0,60}\b(tp|projet|rapport|devoir)\b"
+)
+_MAKEUP = re.compile(
+    r"\brattrap\w*\b(?!.{0,20}\bexamen)|\bseance\b.{0,30}\b(annulee|reportee|ratee|manquee)\b"
+    r"|\b(reporter|rattraper)\b.{0,20}\b(seance|cours)\b"
+)
 _COMPLAINT = re.compile(
-    r"\b(reclamations?|probleme|problemes|ne fonctionne pas|remboursement|insatisfait|inacceptable|plainte|retard)\b"
+    r"\breclamations?\b|\bcontester\b|\b(erreur|probleme)\b.{0,30}\bnotes?\b"
+    r"|\bnotes?\b.{0,30}\b(erreur|fausse|incorrecte)\b|\b(revoir|verifier) (ma|la) note\b"
+)
+_EXAM = re.compile(r"\b(examens?|exam|controle|partiel|evaluation|ds)\b")
+_COURSE = re.compile(
+    r"\b(cours|exercices?|supports?|slides|diapos|chapitre|corrige|td|enonce)\b"
 )
 _THANKS = re.compile(r"\b(merci|thanks?|thank you|remercie|remerciements?)\b")
 # "merci de confirmer", "merci d'avance" : une demande polie, pas un remerciement.
 _POLITE_REQUEST = re.compile(r"\bmerci (de|d')")
 _MEETING = re.compile(
     r"\b(rendez-vous|rdv|reunion|disponibilites?|disponible|creneau|planifier|meeting)\b"
-)
-_QUOTE = re.compile(
-    r"\b(devis|tarifs?|prix|facture|commande|offre|proposition commerciale|budget)\b"
 )
 _INFO = re.compile(
     r"\b(pouvez-vous|pourriez-vous|j'aimerais savoir|comment|quand|could you|can you)\b"
@@ -71,8 +92,6 @@ def triage(sender: str, subject: str, body: str) -> Triage:
 
     if _AUTOMATED_SENDER.search(sender_norm):
         category, needs_reply = "notification_auto", False
-    elif _COMPLAINT.search(text):
-        category, needs_reply = "reclamation", True
     elif (
         _THANKS.search(text)
         and not _POLITE_REQUEST.search(text)
@@ -80,10 +99,22 @@ def triage(sender: str, subject: str, body: str) -> Triage:
         and len(raw) < 200
     ):
         category, needs_reply = "remerciement", False
+    elif _CV_REVIEW.search(text):
+        category, needs_reply = "correction_cv", True
+    elif _INTERNSHIP.search(text):
+        category, needs_reply = "stage_pfe", True
+    elif _SUBMISSION.search(text):
+        category, needs_reply = "rendu_travail", True
+    elif _COMPLAINT.search(text):
+        category, needs_reply = "reclamation", True
+    elif _MAKEUP.search(text):
+        category, needs_reply = "rattrapage", True
+    elif _EXAM.search(text):
+        category, needs_reply = "examen", True
+    elif _COURSE.search(text):
+        category, needs_reply = "support_cours", True
     elif _MEETING.search(text):
         category, needs_reply = "rendez_vous", True
-    elif _QUOTE.search(text):
-        category, needs_reply = "devis_commercial", True
     elif "?" in raw or _INFO.search(text):
         category, needs_reply = "demande_info", True
     else:

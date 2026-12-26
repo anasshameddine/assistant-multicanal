@@ -1,11 +1,15 @@
 """Appels a l'API Gmail pour la lecture."""
+import base64
+
 import httpx
 
 from app.config import settings
 from app.gmail_oauth import TOKEN_URL
+from app.gmail_parser import attachment_parts
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
 MAX_PAGES = 5
+MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
 
 class AccessRevoked(Exception):
@@ -53,3 +57,31 @@ async def get_message(client: httpx.AsyncClient, token: str, message_id: str) ->
     )
     response.raise_for_status()
     return response.json()
+
+
+class AttachmentTooLarge(Exception):
+    """Fichier trop gros pour passer par l'application."""
+
+
+async def get_attachment(
+    client: httpx.AsyncClient, token: str, message_id: str, index: int
+) -> tuple[str, bytes] | None:
+    """(nom, contenu) lu chez Google a la demande ; rien n'est conserve."""
+    message = await get_message(client, token, message_id)
+    parts = attachment_parts(message.get("payload", {}))[:10]
+    if not 0 <= index < len(parts):
+        return None
+    name, part = parts[index]
+    body = part.get("body", {})
+    if body.get("size", 0) > MAX_ATTACHMENT_BYTES:
+        raise AttachmentTooLarge
+    data = body.get("data")
+    if data is None and body.get("attachmentId"):
+        response = await client.get(
+            f"{API}/{message_id}/attachments/{body['attachmentId']}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        response.raise_for_status()
+        data = response.json().get("data")
+    content = base64.urlsafe_b64decode((data or "") + "=" * (-len(data or "") % 4))
+    return name, content

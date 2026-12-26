@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import JSON, Boolean, DateTime, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -31,6 +31,8 @@ class Proposal(Base):
     sender: Mapped[str] = mapped_column(Text, nullable=False, default="")
     subject: Mapped[str] = mapped_column(Text, nullable=False, default="")
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Noms seulement : le contenu des fichiers n'est jamais telecharge ni stocke.
+    attachments: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     category: Mapped[str] = mapped_column(String(30), nullable=False)
     urgency: Mapped[str] = mapped_column(String(10), nullable=False)
     needs_reply: Mapped[bool] = mapped_column(Boolean, nullable=False)

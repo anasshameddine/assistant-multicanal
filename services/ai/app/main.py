@@ -1,10 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from app import broker
 from app.consumer import start_consumer
+from app.errors import ApiError
+from app.profile import router as profile_router
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
 
@@ -20,7 +23,17 @@ async def lifespan(app: FastAPI):
     await app.state.connection.close()
 
 
-app = FastAPI(title="AI service", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="AI service", version="0.5.0", lifespan=lifespan)
+app.include_router(profile_router)
+
+
+@app.exception_handler(ApiError)
+async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": exc.code, "message": exc.message}},
+        headers=exc.headers,
+    )
 
 
 @app.get("/health")

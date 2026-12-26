@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from app.llm import LLMError, build_prompt, choose_model
+from app.llm import SYSTEM_PROMPT, LLMError, build_prompt, build_system_prompt, choose_model
 from app.proposals import build_proposal
 from app.triage_rules import triage
 
@@ -13,11 +13,11 @@ SOURCE = {
 }
 
 
-async def fake_generator(sender, subject, body, category):
+async def fake_generator(sender, subject, body, category, profile):
     return "Bonjour, ...", "modele-test"
 
 
-async def failing_generator(sender, subject, body, category):
+async def failing_generator(sender, subject, body, category, profile):
     raise LLMError("ConnectError")
 
 
@@ -54,3 +54,22 @@ def test_choose_model_falls_back_to_smallest_text_model():
     assert choose_model("gros:14b", installed) == "gros:14b"
     with pytest.raises(LLMError):
         choose_model("", [])
+
+
+def test_profile_goes_to_system_prompt_only_when_filled():
+    assert build_system_prompt("  ") == SYSTEM_PROMPT
+    assert "<profil>\nGerant d'une agence\n</profil>" in build_system_prompt("Gerant d'une agence")
+
+
+def test_attachment_names_reach_prompt_and_proposal():
+    seen = {}
+
+    async def generator(sender, subject, body, category, profile, attachments=None):
+        seen["names"] = attachments
+        return "Bien recu.", "faux"
+
+    source = {**SOURCE, "payload": {**SOURCE["payload"], "attachments": ["CV.pdf"]}}
+    event = asyncio.run(build_proposal(source, _result(), generator))
+    assert seen["names"] == ["CV.pdf"]
+    assert event.payload["attachments"] == ["CV.pdf"]
+    assert "CV.pdf" in build_prompt("a@b.com", "CV", "corps", "correction_cv", ["CV.pdf"])

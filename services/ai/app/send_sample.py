@@ -12,8 +12,8 @@ from app.consumer import ROUTING_KEY
 # Usage : python -m app.send_sample [expediteur] [objet] [corps]
 DEFAULTS = (
     "client@example.com",
-    "Demande de devis",
-    "Bonjour, pouvez-vous m'envoyer un devis ?",
+    "Supports du cours",
+    "Bonjour Monsieur, pouvez-vous nous envoyer les supports du cours ?",
 )
 
 

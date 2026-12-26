@@ -8,10 +8,13 @@ class ProposalOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    account_id: uuid.UUID
+    external_id: str
     channel: str
     sender: str
     subject: str
     body: str
+    attachments: list[str]
     category: str
     urgency: str
     needs_reply: bool

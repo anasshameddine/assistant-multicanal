@@ -3,6 +3,7 @@ import logging
 from dataclasses import asdict
 
 from app import broker
+from app.profile import load_profile
 from app.proposals import build_proposal
 from app.triage_rules import triage
 
@@ -50,7 +51,8 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
             stats["last"] = {"id": event.get("id"), **asdict(result)}
             stats["processed"] += 1
 
-            proposal = await build_proposal(event, result)
+            profile = await load_profile(payload.get("user_id"))
+            proposal = await build_proposal(event, result, profile=profile)
             await broker.publish(exchange, proposal.type, proposal)
             logger.info(
                 "proposition publiee id=%s correlation_id=%s statut=%s modele=%s",

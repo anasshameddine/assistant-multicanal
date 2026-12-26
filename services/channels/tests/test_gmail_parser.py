@@ -49,3 +49,13 @@ def test_attachment_is_ignored():
 def test_body_is_truncated():
     result = parse_message(message(part("text/plain", "a" * (MAX_BODY_CHARS + 5))))
     assert len(result["body"]) == MAX_BODY_CHARS
+
+
+def test_attachment_names_without_content():
+    logo = part("image/png", "x", "logo.png")
+    logo["headers"] = [{"name": "Content-Disposition", "value": "inline"}]
+    result = parse_message(
+        message(part("text/plain", "Voici mon CV"), part("application/pdf", "secret", "CV.pdf"), logo)
+    )
+    assert result["attachments"] == ["CV.pdf"]
+    assert result["body"] == "Voici mon CV"

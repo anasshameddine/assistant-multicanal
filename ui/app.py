@@ -1,6 +1,7 @@
 """Interface web : connexion, validation des reponses, historique, tableau de bord."""
 
 import base64
+import json
 import os
 import re
 from collections import Counter
@@ -435,7 +436,24 @@ def pending_page() -> None:
         item = message_list(items, "open_pending")
     with right, st.container(key="reader"):
         show_message(item)
+        category_fix(item)
         reply_form(item)
+
+
+def category_fix(item: dict) -> None:
+    """Corriger le tri : ces exemples servent au reentrainement."""
+    current = item.get("corrected_category") or item["category"]
+    options = list(CATEGORY)
+    chosen = st.selectbox("Type de demande (corrigez-le s'il est faux)", options,
+                          index=options.index(current) if current in options else len(options) - 1,
+                          format_func=CATEGORY.get, key=f"category-{item['id']}")
+    if chosen != current:
+        saved = call("POST", f"/suggestions/{item['id']}/category", json={"category": chosen})
+        if saved.status_code == 200:
+            item["corrected_category"] = chosen
+            st.toast("Correction enregistrée.")
+        else:
+            st.error(error_message(saved))
 
 
 def history_page() -> None:
@@ -488,6 +506,7 @@ def history_page() -> None:
         item = message_list(shown, "open_history", with_status=True)
     with right, st.container(key="reader"):
         show_message(item, with_status=True)
+        category_fix(item)
         if item["final_text"]:
             st.html(f'<div class="label">Réponse validée</div><div class="copy">{escape(item["final_text"])}</div>')
         if item.get("reply_attachment"):
@@ -572,6 +591,12 @@ def dashboard_page() -> None:
         empty("Aucun message sur cette sélection", "Choisissez une période plus longue ou retirez un filtre.")
         return
 
+    drift = data.get("drift") or {}
+    if drift.get("alert"):
+        st.warning(f"Les réponses proposées sont moins bien acceptées : {percent(drift['recent'])} "
+                   f"sur 7 jours contre {percent(drift['overall'])} en moyenne. "
+                   "Vérifiez votre profil ou réentraînez le tri.")
+
     previous = data["previous_total"]
     compared = "messages reçus" if previous is None else f"messages reçus ({previous} la période d'avant)"
     urgent = data["urgent_pending"]
@@ -632,6 +657,14 @@ def dashboard_page() -> None:
                           for label, counts in columns])
     with st.expander("Voir les chiffres en tableau"):
         st.dataframe(table, hide_index=True, width="stretch")
+        if st.button("Préparer mes messages corrigés (réentraînement)"):
+            rows = call("GET", "/stats/training-data").json()
+            if rows:
+                st.download_button(f"Télécharger {len(rows)} message(s)",
+                                   "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+                                   "messages-valides.jsonl", "application/jsonl")
+            else:
+                st.caption("Aucune catégorie corrigée pour le moment.")
         st.download_button("Télécharger en CSV", table.to_csv(index=False).encode("utf-8-sig"),
                            "messages.csv", "text/csv", icon=":material/download:")
 

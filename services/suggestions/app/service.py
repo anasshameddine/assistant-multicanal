@@ -13,6 +13,8 @@ from app.events import Event
 from app.models import Proposal, now
 
 DECISION_ROUTING_KEY = "decision.made"
+DRIFT_MIN_DECISIONS = 10
+DRIFT_DROP = 0.15
 
 
 async def store_proposal(session: AsyncSession, event: dict) -> bool:
@@ -93,6 +95,44 @@ async def decide(
     return proposal
 
 
+async def correct_category(
+    session: AsyncSession, user_id: uuid.UUID, proposal_id: uuid.UUID, category: str
+) -> Proposal:
+    proposal = await get_owned(session, user_id, proposal_id)
+    proposal.corrected_category = category
+    await session.commit()
+    return proposal
+
+
+async def training_data(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:
+    """Uniquement les messages dont l'utilisateur a corrige la categorie."""
+    result = await session.scalars(
+        select(Proposal)
+        .where(Proposal.user_id == user_id, Proposal.corrected_category.is_not(None))
+        .order_by(Proposal.created_at)
+    )
+    return [
+        {"sender": p.sender, "subject": p.subject, "body": p.body, "category": p.corrected_category}
+        for p in result
+    ]
+
+
+async def drift(session: AsyncSession, user_id: uuid.UUID) -> dict:
+    """Taux d'acceptation des 7 derniers jours contre la moyenne generale."""
+    rows = list(await session.execute(
+        select(Proposal.status, Proposal.final_text, Proposal.proposed_reply,
+               Proposal.created_at, Proposal.decided_at)
+        .where(Proposal.user_id == user_id, Proposal.decided_at.is_not(None))
+    ))
+    week = now() - timedelta(days=7)
+    recent = [r for r in rows if _aware(r.decided_at) >= week]
+    overall_rate = _figures(rows)["acceptance_rate"]
+    recent_rate = _figures(recent)["acceptance_rate"]
+    # Au moins 10 decisions recentes : en dessous, l'ecart ne veut rien dire.
+    alert = len(recent) >= DRIFT_MIN_DECISIONS and recent_rate <= overall_rate - DRIFT_DROP
+    return {"recent": recent_rate, "overall": overall_rate, "recent_decisions": len(recent), "alert": alert}
+
+
 async def cancel_decision(session: AsyncSession, proposal_id: uuid.UUID) -> None:
     await session.execute(
         update(Proposal)
@@ -164,6 +204,7 @@ async def statistics(
         rows = [r for r in rows if _aware(r.created_at) >= start]
 
     result = _figures(rows)
+    result["drift"] = await drift(session, user_id)
     result["previous_total"] = previous
     result["urgent_pending"] = sum(r.status == "pending" and r.urgency == "high" for r in rows)
     result["uncertain"] = sum(bool(r.uncertain) for r in rows)

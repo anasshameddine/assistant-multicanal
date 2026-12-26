@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from datetime import timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -8,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app import service
 from app.db import Base
 from app.errors import ApiError
+from app.models import Proposal
 
 USER_A, USER_B = uuid.uuid4(), uuid.uuid4()
 
@@ -130,5 +132,39 @@ def test_statistics_can_be_filtered():
         assert only["previous_total"] is None
         assert (await service.statistics(session, USER_A, category="demande_devis"))["total"] == 1
         assert (await service.statistics(session, USER_B))["total"] == 0
+
+    run(scenario)
+
+
+def test_category_correction_feeds_training_data_of_its_owner_only():
+    async def scenario(session):
+        event = make_event()
+        await service.store_proposal(session, event)
+        proposal_id = uuid.UUID(event["id"])
+        with pytest.raises(ApiError):
+            await service.correct_category(session, USER_B, proposal_id, "examen")
+        await service.correct_category(session, USER_A, proposal_id, "examen")
+        data = await service.training_data(session, USER_A)
+        assert [d["category"] for d in data] == ["examen"]
+        assert await service.training_data(session, USER_B) == []
+
+    run(scenario)
+
+
+def test_drift_alert_when_recent_acceptance_drops():
+    async def scenario(session):
+        old = service.now() - timedelta(days=30)
+        for i in range(30):
+            event = make_event()
+            await service.store_proposal(session, event)
+            proposal = await session.get(Proposal, uuid.UUID(event["id"]))
+            recent = i < 10
+            proposal.status = "rejected" if recent else "sent"
+            proposal.final_text = None if recent else proposal.proposed_reply
+            proposal.decided_at = service.now() if recent else old
+        await session.commit()
+        result = await service.drift(session, USER_A)
+        assert result["alert"] is True and result["recent"] == 0
+        assert (await service.drift(session, USER_B))["alert"] is False
 
     run(scenario)

@@ -22,6 +22,7 @@ from sklearn.pipeline import make_pipeline
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app.model import to_text as message_text  # noqa: E402
 from app.triage_rules import CATEGORIES, triage  # noqa: E402
 
 DATA = ROOT / "data" / "eval_seed.jsonl"
@@ -47,8 +48,7 @@ def prf(tp: int, fp: int, fn: int) -> tuple[float, float, float]:
 
 
 def to_text(row: dict) -> str:
-    sender = row["sender"].replace("@", " at ").replace(".", " ")
-    return f"{sender} {row['subject']} {row['body']}"
+    return message_text(row["sender"], row["subject"], row["body"])
 
 
 def class_metrics(y_true: list, y_pred: list) -> dict:
@@ -175,4 +175,5 @@ def main() -> None:
         print(f"\nMLflow : enregistrement impossible ({type(exc).__name__}: {exc})")
 
 
-main()
+if __name__ == "__main__":
+    main()

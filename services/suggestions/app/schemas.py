@@ -29,9 +29,28 @@ class ProposalOut(BaseModel):
     decided_at: datetime | None
     sent_at: datetime | None
     reply_attachment: str | None
+    corrected_category: str | None = None
 
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
+
+# Memes noms que le tri du service ai (verifie par les tests de contrat).
+CATEGORIES = (
+    "notification_auto", "demande_devis", "stage_pfe", "correction_cv", "rendu_travail",
+    "rattrapage", "examen", "support_cours", "reclamation", "remerciement", "rendez_vous",
+    "demande_info", "autre",
+)
+
+
+class CategoryIn(BaseModel):
+    category: str
+
+    @field_validator("category")
+    @classmethod
+    def known(cls, value: str) -> str:
+        if value not in CATEGORIES:
+            raise ValueError("categorie inconnue")
+        return value
 
 
 class AttachmentIn(BaseModel):

@@ -131,6 +131,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       AI_DB_PASSWORD: ${AI_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+    volumes:
+      # Modele de tri publie par services/ai/scripts/registry.py (lecture seule).
+      - ./models:/srv/model:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     mem_limit: 256m

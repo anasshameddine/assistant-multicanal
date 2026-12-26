@@ -9,7 +9,7 @@ from app import broker, service
 from app.db import get_session
 from app.errors import ApiError
 from app.models import Proposal
-from app.schemas import AcceptIn, AttachmentIn, EditIn, ProposalOut
+from app.schemas import AcceptIn, AttachmentIn, CategoryIn, EditIn, ProposalOut
 from app.security import get_current_user_id
 
 router = APIRouter(prefix="/api/v1", tags=["suggestions"])
@@ -98,6 +98,24 @@ async def reject(
     session: AsyncSession = Depends(get_session),
 ):
     return await _decide(request, session, user_id, proposal_id, "rejected")
+
+
+@router.post("/suggestions/{proposal_id}/category", response_model=ProposalOut)
+async def correct_category(
+    proposal_id: uuid.UUID,
+    data: CategoryIn,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_session),
+):
+    return await service.correct_category(session, user_id, proposal_id, data.category)
+
+
+@router.get("/stats/training-data")
+async def training_data(
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    return await service.training_data(session, user_id)
 
 
 @router.get("/stats")

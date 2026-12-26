@@ -21,3 +21,8 @@ Thumbs.db
 .venv-ml/
 
 *.local.ps1
+
+# Modeles entraines et messages exportes : ils peuvent contenir des donnees personnelles
+models/*
+!models/.gitkeep
+*valides*.jsonl

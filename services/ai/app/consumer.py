@@ -3,6 +3,8 @@ import logging
 
 from app import broker
 from app.ignore import apply_ignore, load_ignore
+from app.llm import PROMPT_VERSION
+from app.model import apply_model, load_model
 from app.profile import load_profile
 from app.proposals import build_proposal
 from app.triage_rules import triage
@@ -36,14 +38,23 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
                 str(payload.get("subject", "")),
                 str(payload.get("body", "")),
             )
+            model = load_model()
+            result = apply_model(
+                result,
+                str(payload.get("sender", "")),
+                str(payload.get("subject", "")),
+                str(payload.get("body", "")),
+                model,
+            )
             result = apply_ignore(
                 result, str(payload.get("sender", "")), await load_ignore(payload.get("user_id"))
             )
 
             # Jamais de contenu de message dans les logs : identifiants et resultat seulement.
             logger.info(
-                "triage id=%s correlation_id=%s needs_reply=%s urgency=%s category=%s suspicious=%s uncertain=%s",
+                "triage id=%s modele=%s correlation_id=%s needs_reply=%s urgency=%s category=%s suspicious=%s uncertain=%s",
                 event.get("id"),
+                (model or {}).get("version", "regles"),
                 event.get("correlation_id"),
                 result.needs_reply,
                 result.urgency,
@@ -57,11 +68,12 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
             proposal = await build_proposal(event, result, profile=profile)
             await broker.publish(exchange, proposal.type, proposal)
             logger.info(
-                "proposition publiee id=%s correlation_id=%s statut=%s modele=%s",
+                "proposition publiee id=%s correlation_id=%s statut=%s modele=%s consigne=%s",
                 proposal.id,
                 proposal.correlation_id,
                 proposal.payload["generation_status"],
                 proposal.payload["model"],
+                PROMPT_VERSION,
             )
 
     await queue.consume(handle)

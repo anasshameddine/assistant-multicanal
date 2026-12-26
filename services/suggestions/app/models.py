@@ -40,6 +40,8 @@ class Proposal(Base):
     uncertain: Mapped[bool] = mapped_column(Boolean, nullable=False)
     proposed_reply: Mapped[str | None] = mapped_column(Text)
     model: Mapped[str | None] = mapped_column(String(100))
+    # Categorie corrigee par l'utilisateur : sert au reentrainement.
+    corrected_category: Mapped[str | None] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(12), nullable=False, index=True)
     final_text: Mapped[str | None] = mapped_column(Text)
     reply_attachment: Mapped[str | None] = mapped_column(String(200))

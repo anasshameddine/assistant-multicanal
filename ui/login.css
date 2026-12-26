@@ -1,0 +1,25 @@
+/* Page de connexion seulement : tableau vert a gauche, acces a droite. */
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] { display: none; }
+[data-testid="stMainBlockContainer"] { max-width: none; padding: 0; }
+.st-key-login > div > [data-testid="stHorizontalBlock"], .st-key-login [data-testid="stHorizontalBlock"] { gap: 0; min-height: 100vh; align-items: stretch; }
+.st-key-board { background: var(--board); min-height: 100vh; justify-content: center; padding: 3.5rem clamp(2rem, 6vw, 6rem); }
+.st-key-board .brand { margin-bottom: 2.5rem; }
+.pitch { font: 700 clamp(2.4rem, 4.2vw, 4rem)/1.04 Gabarito, sans-serif; letter-spacing: -0.025em; color: #fff; max-width: 15ch; margin: 0 0 2.5rem; }
+.question { color: #d7e7e1; font-size: 1.1rem; max-width: 44ch; margin-bottom: 1rem; }
+.question b { color: #fff; display: block; }
+.st-key-board .sheet { position: relative; max-width: 520px; transform: rotate(-1.2deg); }
+.st-key-board .copy { border: 0; border-radius: 2px; box-shadow: 0 18px 40px rgb(5 25 20 / 0.35); padding-bottom: 32px !important; }
+.sheet img { position: absolute; left: 7px; bottom: 34px; width: 44px; }
+.st-key-access { min-height: 100vh; justify-content: center; max-width: 430px; margin: 0 auto; padding: 3rem 1.5rem; }
+.st-key-access [data-testid="stForm"] { border: 0; padding: 0; }
+.st-key-access a.google { display: flex; align-items: center; justify-content: center; gap: .6rem; background: #fff; min-height: 3.3rem; font-size: 1.08rem; font-weight: 600; border: 1.5px solid var(--ink); border-radius: .5rem; color: var(--ink); text-decoration: none; }
+.st-key-access a.google img { width: 1.15rem; height: 1.15rem; }
+.st-key-access a.google:hover { background: #e6edef; }
+.or { display: flex; align-items: center; gap: 0.9rem; color: var(--soft); margin: 0.6rem 0; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+@media (max-width: 760px) {
+  .st-key-board, .st-key-access { min-height: auto; padding: 2.25rem 1.4rem; }
+  .st-key-board .brand { margin-bottom: 1.25rem; }
+  .pitch { margin-bottom: 0.5rem; }
+  .question, .st-key-board .sheet { display: none; }
+}

@@ -1,0 +1,37 @@
+[server]
+enableStaticServing = true
+# Doit laisser passer un fichier de 5 Mo, pas davantage.
+maxUploadSize = 6
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#17594A"
+backgroundColor = "#F1F5F6"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1B2A49"
+borderColor = "#CBD6DE"
+linkColor = "#17594A"
+baseRadius = "8px"
+font = "Atkinson"
+headingFont = "Gabarito"
+showWidgetBorder = true
+
+[[theme.fontFaces]]
+family = "Atkinson"
+url = "app/static/atkinson.woff2"
+weight = "200 800"
+
+[[theme.fontFaces]]
+family = "Gabarito"
+url = "app/static/gabarito.woff2"
+weight = "400 900"
+
+[theme.sidebar]
+backgroundColor = "#143F36"
+secondaryBackgroundColor = "#1D5246"
+textColor = "#EAF3EF"
+borderColor = "#143F36"
+primaryColor = "#FFE266"

@@ -5,7 +5,9 @@ WORKDIR /srv
 RUN useradd --create-home appuser
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
-COPY app.py .
+COPY .streamlit ./.streamlit
+COPY static ./static
+COPY app.py style.css login.css ./
 USER appuser
 EXPOSE 8501
 CMD ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true", "--browser.gatherUsageStats=false"]

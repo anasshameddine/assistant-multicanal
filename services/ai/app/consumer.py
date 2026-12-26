@@ -51,7 +51,7 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
             stats["last"] = {"id": event.get("id"), **asdict(result)}
             stats["processed"] += 1
 
-            profile = await load_profile(payload.get("user_id"))
+            profile = await load_profile(payload.get("user_id"), payload.get("channel"))
             proposal = await build_proposal(event, result, profile=profile)
             await broker.publish(exchange, proposal.type, proposal)
             logger.info(

@@ -1,2 +1,2 @@
-streamlit[pdf]>=1.65
+streamlit[pdf]>=1.69
 httpx>=0.27

@@ -42,6 +42,7 @@ class Proposal(Base):
     model: Mapped[str | None] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(12), nullable=False, index=True)
     final_text: Mapped[str | None] = mapped_column(Text)
+    reply_attachment: Mapped[str | None] = mapped_column(String(200))
     correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

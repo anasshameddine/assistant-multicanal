@@ -57,6 +57,7 @@ async def handle_decision(exchange, event: dict) -> None:
             log.info("envoi deja traite proposal_id=%s", proposal_id)
             return
 
+        attachment = payload.get("attachment")
         try:
             refresh_token = decrypt_json(account.credentials_encrypted)["refresh_token"]
             raw = gmail_sender.build_reply(
@@ -64,11 +65,13 @@ async def handle_decision(exchange, event: dict) -> None:
                 str(payload.get("subject", "")),
                 str(payload.get("text") or ""),
                 payload.get("message_id_header"),
+                attachment,
             )
-            async with httpx.AsyncClient(timeout=15) as client:
+            async with httpx.AsyncClient(timeout=60 if attachment else 15) as client:
                 token = await gmail_reader.refresh_access_token(client, refresh_token)
+                send = gmail_sender.send_with_file if attachment else gmail_sender.send
                 try:
-                    await gmail_sender.send(client, token, raw, payload.get("thread_id"))
+                    await send(client, token, raw, payload.get("thread_id"))
                 except httpx.HTTPStatusError as exc:
                     if exc.response.status_code >= 500:
                         raise _Unknown from exc

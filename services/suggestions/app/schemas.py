@@ -1,3 +1,4 @@
+import base64
 import uuid
 from datetime import datetime
 
@@ -27,9 +28,39 @@ class ProposalOut(BaseModel):
     created_at: datetime
     decided_at: datetime | None
     sent_at: datetime | None
+    reply_attachment: str | None
 
 
-class EditIn(BaseModel):
+MAX_FILE_BYTES = 5 * 1024 * 1024
+
+
+class AttachmentIn(BaseModel):
+    """Fichier joint a la reponse : il part avec l'evenement, seul son nom est enregistre."""
+
+    name: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=(MAX_FILE_BYTES + 2) // 3 * 4)
+
+    @field_validator("name")
+    @classmethod
+    def safe_name(cls, value: str) -> str:
+        value = " ".join(value.replace("\\", "/").split("/")[-1].split())
+        if value in ("", ".", ".."):
+            raise ValueError("nom de fichier invalide")
+        return value
+
+    @field_validator("content")
+    @classmethod
+    def valid_base64(cls, value: str) -> str:
+        if len(base64.b64decode(value, validate=True)) > MAX_FILE_BYTES:
+            raise ValueError("fichier trop gros")
+        return value
+
+
+class AcceptIn(BaseModel):
+    attachment: AttachmentIn | None = None
+
+
+class EditIn(AcceptIn):
     text: str = Field(min_length=1, max_length=5000)
 
     @field_validator("text")

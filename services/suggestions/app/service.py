@@ -66,6 +66,7 @@ async def decide(
     proposal_id: uuid.UUID,
     action: str,  # "accepted" | "edited" | "rejected"
     text: str | None = None,
+    attachment_name: str | None = None,
 ) -> Proposal:
     proposal = await get_owned(session, user_id, proposal_id)
     if action == "accepted":
@@ -78,7 +79,9 @@ async def decide(
     result = await session.execute(
         update(Proposal)
         .where(Proposal.id == proposal_id, Proposal.status == "pending")
-        .values(status=action, final_text=text, decided_at=now())
+        .values(
+            status=action, final_text=text, reply_attachment=attachment_name, decided_at=now()
+        )
     )
     if result.rowcount != 1:
         await session.rollback()
@@ -92,12 +95,13 @@ async def cancel_decision(session: AsyncSession, proposal_id: uuid.UUID) -> None
     await session.execute(
         update(Proposal)
         .where(Proposal.id == proposal_id)
-        .values(status="pending", final_text=None, decided_at=None)
+        .values(status="pending", final_text=None, reply_attachment=None, decided_at=None)
     )
     await session.commit()
 
 
-def decision_event(proposal: Proposal) -> Event:
+def decision_event(proposal: Proposal, attachment: dict | None = None) -> Event:
+    extra = {"attachment": attachment} if attachment else {}
     return Event(
         id=uuid.uuid5(proposal.id, DECISION_ROUTING_KEY),
         type=DECISION_ROUTING_KEY,
@@ -114,6 +118,7 @@ def decision_event(proposal: Proposal) -> Event:
             "subject": proposal.subject,
             "decision": proposal.status,
             "text": proposal.final_text,
+            **extra,
         },
     )
 
@@ -178,7 +183,7 @@ async def mark_failed(session: AsyncSession, event: dict) -> bool:
     result = await session.execute(
         update(Proposal)
         .where(Proposal.id == proposal_id, Proposal.status.in_(("accepted", "edited")))
-        .values(status="pending", final_text=None, decided_at=None)
+        .values(status="pending", final_text=None, reply_attachment=None, decided_at=None)
     )
     await session.commit()
     return result.rowcount == 1

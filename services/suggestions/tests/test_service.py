@@ -93,3 +93,19 @@ def test_stats_and_sent_status():
         assert (stats["total"], stats["edited"], stats["pending"]) == (2, 1, 0)
 
     run(scenario)
+
+
+def test_file_name_is_kept_but_not_its_content():
+    async def scenario(session):
+        event = make_event()
+        await service.store_proposal(session, event)
+        pid = uuid.UUID(event["id"])
+        proposal = await service.decide(session, USER_A, pid, "accepted", attachment_name="CV.pdf")
+        assert proposal.reply_attachment == "CV.pdf"
+        sent = service.decision_event(proposal, {"name": "CV.pdf", "content": "eA=="})
+        assert sent.payload["attachment"]["content"] == "eA=="
+        assert await service.mark_failed(session, {"payload": {"proposal_id": str(pid)}})
+        await session.refresh(proposal)
+        assert proposal.reply_attachment is None
+
+    run(scenario)

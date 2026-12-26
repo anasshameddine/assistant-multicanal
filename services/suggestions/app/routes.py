@@ -9,7 +9,7 @@ from app import broker, service
 from app.db import get_session
 from app.errors import ApiError
 from app.models import Proposal
-from app.schemas import EditIn, ProposalOut
+from app.schemas import AcceptIn, AttachmentIn, EditIn, ProposalOut
 from app.security import get_current_user_id
 
 router = APIRouter(prefix="/api/v1", tags=["suggestions"])
@@ -47,9 +47,14 @@ async def list_suggestions(
     return await _list(session, user_id, status, None, limit)
 
 
-async def _decide(request: Request, session, user_id, proposal_id, action, text=None):
-    proposal = await service.decide(session, user_id, proposal_id, action, text)
-    event = service.decision_event(proposal)
+async def _decide(
+    request: Request, session, user_id, proposal_id, action, text=None,
+    attachment: AttachmentIn | None = None,
+):
+    proposal = await service.decide(
+        session, user_id, proposal_id, action, text, attachment.name if attachment else None
+    )
+    event = service.decision_event(proposal, attachment.model_dump() if attachment else None)
     try:
         await broker.publish(request.app.state.exchange, event.type, event)
     except Exception as exc:  # noqa: BLE001
@@ -64,10 +69,14 @@ async def _decide(request: Request, session, user_id, proposal_id, action, text=
 async def accept(
     proposal_id: uuid.UUID,
     request: Request,
+    data: AcceptIn | None = None,
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
-    return await _decide(request, session, user_id, proposal_id, "accepted")
+    attachment = data.attachment if data else None
+    return await _decide(
+        request, session, user_id, proposal_id, "accepted", attachment=attachment
+    )
 
 
 @router.post("/suggestions/{proposal_id}/edit", response_model=ProposalOut)
@@ -78,7 +87,7 @@ async def edit(
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
-    return await _decide(request, session, user_id, proposal_id, "edited", data.text)
+    return await _decide(request, session, user_id, proposal_id, "edited", data.text, data.attachment)
 
 
 @router.post("/suggestions/{proposal_id}/reject", response_model=ProposalOut)

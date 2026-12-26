@@ -1,5 +1,6 @@
 """Interface web : connexion, validation des reponses, historique, tableau de bord."""
 
+import base64
 import os
 
 import httpx
@@ -119,14 +120,27 @@ def pending_page() -> None:
             if not proposed:
                 st.info("Aucune réponse générée : écrivez la vôtre.")
             text = st.text_area("Réponse proposée", proposed, height=180, key=f"reply-{item['id']}")
+            upload = st.file_uploader(
+                "Joindre un fichier à la réponse (5 Mo maximum)", key=f"up-{item['id']}"
+            )
+            extra, too_big = {}, False
+            if upload is not None:
+                too_big = upload.size > 5 * 1024 * 1024
+                if too_big:
+                    st.error("Fichier trop gros : 5 Mo maximum.")
+                else:
+                    extra = {"attachment": {
+                        "name": upload.name,
+                        "content": base64.b64encode(upload.getvalue()).decode(),
+                    }}
             accept, edit, reject = st.columns(3)
             unchanged = text.strip() == proposed.strip()
             if accept.button("Accepter et envoyer", key=f"a-{item['id']}", type="primary",
-                             disabled=not (proposed and unchanged)):
-                decide(item["id"], "accept")
+                             disabled=too_big or not (proposed and unchanged)):
+                decide(item["id"], "accept", json=extra, timeout=60)
             if edit.button("Envoyer ma version", key=f"e-{item['id']}",
-                           disabled=unchanged or not text.strip()):
-                decide(item["id"], "edit", json={"text": text})
+                           disabled=too_big or unchanged or not text.strip()):
+                decide(item["id"], "edit", json={"text": text, **extra}, timeout=60)
             if reject.button("Refuser", key=f"r-{item['id']}"):
                 decide(item["id"], "reject")
 
@@ -142,6 +156,8 @@ def history_page() -> None:
             show_message(item)
             if item["final_text"]:
                 st.text_area("Texte validé", item["final_text"], disabled=True, key=f"final-{item['id']}")
+                if item.get("reply_attachment"):
+                    st.text("Fichier joint : " + item["reply_attachment"])
 
 
 def dashboard_page() -> None:

@@ -1,6 +1,5 @@
 import json
 import logging
-from dataclasses import asdict
 
 from app import broker
 from app.profile import load_profile
@@ -48,7 +47,6 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
                 result.suspicious,
                 result.uncertain,
             )
-            stats["last"] = {"id": event.get("id"), **asdict(result)}
             stats["processed"] += 1
 
             profile = await load_profile(payload.get("user_id"), payload.get("channel"))

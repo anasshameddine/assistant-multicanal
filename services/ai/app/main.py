@@ -15,7 +15,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(messa
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.stats = {"processed": 0, "rejected": 0, "last": None}
+    app.state.stats = {"processed": 0, "rejected": 0}
     app.state.connection = await broker.connect()
     channel = await app.state.connection.channel()
     exchange = await broker.declare_exchange(channel)
@@ -48,5 +48,4 @@ async def health() -> dict:
         "broker": "up" if broker_up else "down",
         "messages_processed": app.state.stats["processed"],
         "messages_rejected": app.state.stats["rejected"],
-        "last_triage": app.state.stats["last"],
     }

@@ -1,12 +1,17 @@
 name: assistant-multicanal
 
+# Conteneurs applicatifs : aucun privilege Linux, pas d'elevation possible.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
 x-auth-env: &auth-env
   POSTGRES_DB: ${POSTGRES_DB}
   AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
   JWT_SECRET: ${JWT_SECRET}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-  GOOGLE_ALLOWED_EMAILS: ${GOOGLE_ALLOWED_EMAILS:-anasshameddine2401@gmail.com,assistant.multicanal@gmail.com}
+  GOOGLE_ALLOWED_EMAILS: ${GOOGLE_ALLOWED_EMAILS:-assistant.multicanal@gmail.com}
 
 x-rabbit-env: &rabbit-env
   RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
@@ -61,13 +66,13 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:80"
-      - "127.0.0.1:8080:8080"
     volumes:
       - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
     mem_limit: 128m
 
   auth:
+    <<: *hardening
     build:
       context: ./services/auth
       target: runtime
@@ -95,6 +100,7 @@ services:
         condition: service_healthy
 
   channels:
+    <<: *hardening
     build:
       context: ./services/channels
       target: runtime
@@ -113,6 +119,7 @@ services:
       retries: 5
 
   ai:
+    <<: *hardening
     build:
       context: ./services/ai
       target: runtime
@@ -139,6 +146,7 @@ services:
       retries: 5
 
   suggestions:
+    <<: *hardening
     build:
       context: ./services/suggestions
       target: runtime
@@ -161,6 +169,7 @@ services:
       retries: 5
 
   ui:
+    <<: *hardening
     build:
       context: ./ui
     restart: unless-stopped
@@ -173,6 +182,7 @@ services:
       - traefik
 
   mlflow:
+    <<: *hardening
     build:
       context: ./services/mlflow
     restart: unless-stopped

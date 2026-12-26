@@ -1,4 +1,8 @@
+import os
 import uuid
+
+# Les tests creent des adresses aleatoires : pas de liste d'autorisation ici.
+os.environ["GOOGLE_ALLOWED_EMAILS"] = ""
 
 import pytest
 import pytest_asyncio

@@ -5,7 +5,9 @@ http:
       entryPoints:
         - web
       middlewares:
-        - rate-limit
+        - auth-rate-limit
+        - body-limit
+        - headers
       service: auth
     channels:
       rule: "PathPrefix(`/api/v1/channels`)"
@@ -13,6 +15,8 @@ http:
         - web
       middlewares:
         - rate-limit
+        - body-limit
+        - headers
       service: channels
     ai:
       rule: "PathPrefix(`/api/v1/ai`)"
@@ -20,6 +24,8 @@ http:
         - web
       middlewares:
         - rate-limit
+        - body-limit
+        - headers
       service: ai
     suggestions:
       rule: "PathPrefix(`/api/v1/suggestions`) || PathPrefix(`/api/v1/messages`) || PathPrefix(`/api/v1/stats`)"
@@ -27,9 +33,26 @@ http:
         - web
       middlewares:
         - rate-limit
+        - body-limit
+        - headers
       service: suggestions
 
   middlewares:
+    # Inscription et connexion : limite plus stricte contre la force brute.
+    auth-rate-limit:
+      rateLimit:
+        average: 3
+        period: 1s
+        burst: 10
+    # Un fichier de 5 Mo encode en base64 passe, pas davantage.
+    body-limit:
+      buffering:
+        maxRequestBodyBytes: 8000000
+    headers:
+      headers:
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: no-referrer
     rate-limit:
       rateLimit:
         average: 10

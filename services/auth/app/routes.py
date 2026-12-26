@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_session
 from app.errors import ApiError
+from app.google import allowed_emails
 from app.models import User
 from app.schemas import LoginIn, RegisterIn, TokenOut, UserOut
 from app.security import (
@@ -28,6 +29,12 @@ def _bad_credentials() -> ApiError:
 async def register(
     body: RegisterIn, session: AsyncSession = Depends(get_session)
 ) -> User:
+    # Avec une liste d'adresses autorisees, elle vaut aussi pour l'inscription par mot de passe.
+    # Meme reponse qu'une adresse deja prise : rien ne revele qui a un compte.
+    if allowed_emails() and body.email not in allowed_emails():
+        raise ApiError(
+            400, "registration_failed", "Inscription impossible avec ces informations"
+        )
     user = User(email=body.email, password_hash=await hash_password(body.password))
     session.add(user)
     try:

@@ -67,6 +67,7 @@ def test_proposal_is_understood_by_suggestions_and_notification():
     needed = {"user_id", "account_id", "channel", "external_id", "thread_id", "sender",
               "subject", "body", "category", "urgency", "needs_reply", "proposed_reply"}
     assert needed <= set(event["payload"])
+    assert event["payload"]["triage_version"] == "regles"
     # Ce que lit le bot de notification.
     assert {"suspicious", "needs_reply", "proposed_reply", "user_id"} <= set(event["payload"])
 

@@ -1,0 +1,16 @@
+# Environnement d'apprentissage avec Poetry (equivalent de requirements-ml.txt)
+[tool.poetry]
+package-mode = false
+
+[project]
+name = "assistant-multicanal-ml"
+version = "0.1.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "dvc>=3.60",
+    "mlflow>=3",
+    "pandas>=2.2",
+    "pandera>=0.26",
+    "pytest>=8",
+    "scikit-learn>=1.6",
+]

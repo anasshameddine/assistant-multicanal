@@ -454,6 +454,9 @@ def category_fix(item: dict) -> None:
             st.toast("Correction enregistrée.")
         else:
             st.error(error_message(saved))
+    if item.get("triage_version"):
+        version = item["triage_version"]
+        st.caption("Classé par les règles." if version == "regles" else f"Classé par le modèle {version}.")
 
 
 def history_page() -> None:

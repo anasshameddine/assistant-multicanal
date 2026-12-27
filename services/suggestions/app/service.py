@@ -40,6 +40,7 @@ async def store_proposal(session: AsyncSession, event: dict) -> bool:
             uncertain=bool(p.get("uncertain")),
             proposed_reply=p.get("proposed_reply"),
             model=p.get("model"),
+            triage_version=str(p["triage_version"])[:20] if p.get("triage_version") else None,
             status="pending" if p["needs_reply"] else "ignored",
             correlation_id=str(event.get("correlation_id") or "")[:64],
         )

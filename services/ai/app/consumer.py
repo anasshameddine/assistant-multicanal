@@ -39,6 +39,7 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
                 str(payload.get("body", "")),
             )
             model = load_model()
+            version = str((model or {}).get("version", "regles"))
             result = apply_model(
                 result,
                 str(payload.get("sender", "")),
@@ -54,7 +55,7 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
             logger.info(
                 "triage id=%s modele=%s correlation_id=%s needs_reply=%s urgency=%s category=%s suspicious=%s uncertain=%s",
                 event.get("id"),
-                (model or {}).get("version", "regles"),
+                version,
                 event.get("correlation_id"),
                 result.needs_reply,
                 result.urgency,
@@ -65,7 +66,7 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
             stats["processed"] += 1
 
             profile = await load_profile(payload.get("user_id"), payload.get("channel"))
-            proposal = await build_proposal(event, result, profile=profile)
+            proposal = await build_proposal(event, result, profile=profile, triage_version=version)
             await broker.publish(exchange, proposal.type, proposal)
             logger.info(
                 "proposition publiee id=%s correlation_id=%s statut=%s modele=%s consigne=%s",

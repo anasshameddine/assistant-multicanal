@@ -23,6 +23,7 @@ class ProposalOut(BaseModel):
     uncertain: bool
     proposed_reply: str | None
     model: str | None
+    triage_version: str | None = None
     status: str
     final_text: str | None
     created_at: datetime

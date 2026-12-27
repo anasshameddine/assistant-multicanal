@@ -25,7 +25,8 @@ logger = logging.getLogger("ai.proposals")
 
 
 async def build_proposal(
-    source: dict, result: Triage, generator=generate_reply, profile: str = ""
+    source: dict, result: Triage, generator=generate_reply, profile: str = "",
+    triage_version: str = "regles",
 ) -> Event:
     payload = source.get("payload") or {}
     reply, model, status = None, None, "no_reply_needed"
@@ -57,6 +58,8 @@ async def build_proposal(
             "uncertain": result.uncertain,
             "proposed_reply": reply,
             "model": model,
+            # Version du tri qui a classe ce message : "regles" ou "vN".
+            "triage_version": triage_version,
             "generation_status": status,
         }
     )

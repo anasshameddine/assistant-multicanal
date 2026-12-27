@@ -47,6 +47,7 @@ Le tri utilise des règles, ou le modèle publié dans `models/production.json`.
 ```powershell
 .venv-ml\Scripts\python.exe -m pip install -r services\ai\requirements-ml.txt
 .venv-ml\Scripts\Activate.ps1
+# Variante Poetry, a la place du pip install ci-dessus : cd services\ai ; poetry install ; cd ..\..
 dvc repro          # controle Pandera, decoupage, puis entrainement
 dvc push           # copie des donnees et modeles dans ..\assistant-multicanal-dvc
 $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
@@ -59,7 +60,8 @@ $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
   La publication se décide sur la validation ; le test reste à part et sert à rendre compte.
 - Un modèle n'est publié que s'il fait au moins aussi bien que les règles et que la version en place.
 - `messages-valides.jsonl` se télécharge depuis le tableau de bord : ce sont les catégories corrigées.
-- La version du modèle et celle de la consigne du LLM sont écrites dans les journaux du service `ai`.
+- Chaque proposition garde en base la version du tri (`triage_version` : règles ou vN) et le modèle LLM ;
+  la version de la consigne est écrite dans les journaux du service `ai`.
 - Alerte de dérive : acceptation sur 7 jours inférieure d'au moins 15 points à la moyenne (10 décisions minimum).
 
 ## Sécurité

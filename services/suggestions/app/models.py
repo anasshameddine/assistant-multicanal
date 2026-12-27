@@ -40,6 +40,8 @@ class Proposal(Base):
     uncertain: Mapped[bool] = mapped_column(Boolean, nullable=False)
     proposed_reply: Mapped[str | None] = mapped_column(Text)
     model: Mapped[str | None] = mapped_column(String(100))
+    # Version du tri (regles ou modele vN) au moment du classement.
+    triage_version: Mapped[str | None] = mapped_column(String(20))
     # Categorie corrigee par l'utilisateur : sert au reentrainement.
     corrected_category: Mapped[str | None] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(12), nullable=False, index=True)

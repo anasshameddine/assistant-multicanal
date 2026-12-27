@@ -1,0 +1,17 @@
+# Flux Prefect de reentrainement : le code et les donnees sont montes, seules les bibliotheques sont dans l'image.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=8 \
+    PREFECT_SERVER_ANALYTICS_ENABLED=false \
+    PREFECT_SERVER_EPHEMERAL_STARTUP_TIMEOUT_SECONDS=120 \
+    DO_NOT_TRACK=1
+
+COPY requirements-flow.txt /tmp/requirements-flow.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r /tmp/requirements-flow.txt
+
+WORKDIR /work
+CMD ["python", "services/ai/scripts/flow.py"]

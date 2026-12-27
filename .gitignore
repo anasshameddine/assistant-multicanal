@@ -29,3 +29,6 @@ models/*
 
 reports/*
 !reports/metrics.json
+!reports/.gitkeep
+exports/*
+!exports/.gitkeep

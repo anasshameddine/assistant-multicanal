@@ -1,0 +1,6 @@
+# Conteneur du flux Prefect (voir Dockerfile.flow)
+mlflow-skinny>=3
+pandas>=2.2,<3
+pandera>=0.26
+prefect>=3
+scikit-learn>=1.6

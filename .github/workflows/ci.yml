@@ -53,6 +53,13 @@ jobs:
           python services/ai/scripts/dataset.py
           cd services/ai && python -m pytest tests/test_dataset.py tests/test_drift.py -q
 
+      - name: flux Prefect dans son conteneur
+        run: |
+          docker build -t flow -f services/ai/Dockerfile.flow services/ai
+          mkdir -p models reports
+          docker run --rm -v "$PWD/services/ai:/work/services/ai:ro" -v "$PWD/models:/work/models" \
+            -v "$PWD/reports:/work/reports" flow
+
   auth:
     runs-on: ubuntu-latest
     steps:

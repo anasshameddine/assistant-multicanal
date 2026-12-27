@@ -69,14 +69,15 @@ $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
 ```powershell
 .venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py drift.py --simulate
 .venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py drift.py messages-valides.jsonl
-.venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py flow.py
+docker compose --profile flow run --rm --build flow
 ```
 
 - `drift.py` produit `reports/derive*.html` (Evidently) et des contrôles maison avec seuils : mots inconnus,
   longueur, part de messages incertains, et exactitude quand la vraie catégorie est connue.
 - `--simulate` fabrique des messages en anglais : c'est une démonstration, pas une mesure réelle.
 - `flow.py` est le flux Prefect (contrôle, dérive, entraînement, publication), lancé à la demande,
-  sans serveur permanent.
+  sans serveur permanent. Il tourne dans un conteneur Linux (le serveur temporaire de Prefect plante sous
+  Windows) ; pour y inclure les catégories corrigées, placer `messages-valides.jsonl` dans `exports/`.
 
 ## Supervision
 

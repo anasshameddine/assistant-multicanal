@@ -231,6 +231,25 @@ services:
       retries: 5
       start_period: 60s
 
+  # Reentrainement a la demande : docker compose --profile flow run --rm --build flow
+  flow:
+    <<: *hardening
+    build:
+      context: ./services/ai
+      dockerfile: Dockerfile.flow
+    profiles: ["flow"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - ./services/ai:/work/services/ai:ro
+      - ./exports:/work/exports:ro
+      - ./models:/work/models
+      - ./reports:/work/reports
+    mem_limit: 1024m
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
   # Supervision : eteinte par defaut. docker compose --profile monitoring up -d
   prometheus:
     <<: *hardening

@@ -2,7 +2,7 @@
 dvc>=3.60
 evidently>=0.7
 mlflow>=3
-pandas>=2.2
+pandas>=2.2,<3  # Evidently ne fonctionne pas avec pandas 3
 pandera>=0.26
 prefect>=3
 pytest>=8

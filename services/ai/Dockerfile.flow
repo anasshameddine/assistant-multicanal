@@ -7,7 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_RETRIES=8 \
     PREFECT_SERVER_ANALYTICS_ENABLED=false \
     PREFECT_SERVER_EPHEMERAL_STARTUP_TIMEOUT_SECONDS=120 \
-    DO_NOT_TRACK=1
+    DO_NOT_TRACK=1 \
+    GIT_PYTHON_REFRESH=quiet
 
 COPY requirements-flow.txt /tmp/requirements-flow.txt
 RUN --mount=type=cache,target=/root/.cache/pip \

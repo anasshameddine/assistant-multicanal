@@ -3,14 +3,18 @@ import logging
 
 from app import broker
 from app.ignore import apply_ignore, load_ignore
-from app.llm import PROMPT_VERSION
+from app.db import SessionLocal
+from app.llm import prompt_version
 from app.model import apply_model, load_model
 from app.profile import load_profile
 from app.proposals import build_proposal
+from app.reply_rules import load_rules, store_rules
 from app.triage_rules import triage
 
 QUEUE_NAME = "ai.message_received"
 ROUTING_KEY = "message.received"
+RULES_QUEUE = "ai.feedback_updated"
+RULES_KEY = "feedback.updated"
 
 logger = logging.getLogger("ai.consumer")
 
@@ -66,7 +70,10 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
             stats["processed"] += 1
 
             profile = await load_profile(payload.get("user_id"), payload.get("channel"))
-            proposal = await build_proposal(event, result, profile=profile, triage_version=version)
+            rules = await load_rules(payload.get("user_id"), payload.get("channel"))
+            proposal = await build_proposal(
+                event, result, profile=profile, triage_version=version, rules=rules
+            )
             await broker.publish(exchange, proposal.type, proposal)
             status = proposal.payload["generation_status"]
             if status != "no_reply_needed":
@@ -77,7 +84,23 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
                 proposal.correlation_id,
                 proposal.payload["generation_status"],
                 proposal.payload["model"],
-                PROMPT_VERSION,
+                prompt_version(rules),
             )
 
     await queue.consume(handle)
+
+    rules_queue = await channel.declare_queue(RULES_QUEUE, durable=True)
+    await rules_queue.bind(exchange, routing_key=RULES_KEY)
+
+    async def handle_rules(message) -> None:
+        async with message.process(requeue=False):
+            try:
+                payload = json.loads(message.body)["payload"]
+            except (ValueError, KeyError, TypeError):
+                logger.warning("Evenement illisible, ignore")
+                return
+            async with SessionLocal() as session:
+                applied = await store_rules(session, payload)
+            logger.info("consignes mises a jour applique=%s", applied)
+
+    await rules_queue.consume(handle_rules)

@@ -208,3 +208,20 @@ def test_nothing_to_rate_without_a_proposed_reply():
 def test_invalid_rating_is_refused(data):
     with pytest.raises(ValueError):
         FeedbackIn(**data)
+
+
+def test_a_tag_checked_twice_becomes_a_rule():
+    async def scenario(session):
+        ids = []
+        for _ in range(2):
+            event = make_event()
+            await service.store_proposal(session, event)
+            ids.append(uuid.UUID(event["id"]))
+        first = await service.rate(session, USER_A, ids[0], 2, ["too_long", "tone"], "")
+        assert (await service.feedback_event(session, first)).payload["tags"] == []
+        second = await service.rate(session, USER_A, ids[1], 3, ["too_long"], "secret")
+        event = await service.feedback_event(session, second)
+        assert event.type == "feedback.updated"
+        assert event.payload == {"user_id": str(USER_A), "channel": "gmail", "tags": ["too_long"]}
+
+    run(scenario)

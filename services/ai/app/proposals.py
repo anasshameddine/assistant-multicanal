@@ -4,7 +4,7 @@ import logging
 import uuid
 
 from app.events import Event
-from app.llm import PROMPT_VERSION, LLMError, generate_reply
+from app.llm import LLMError, generate_reply, prompt_version
 from app.triage_rules import Triage
 
 ROUTING_KEY = "proposal.created"
@@ -26,7 +26,7 @@ logger = logging.getLogger("ai.proposals")
 
 async def build_proposal(
     source: dict, result: Triage, generator=generate_reply, profile: str = "",
-    triage_version: str = "regles",
+    triage_version: str = "regles", rules: list[str] | None = None,
 ) -> Event:
     payload = source.get("payload") or {}
     reply, model, status = None, None, "no_reply_needed"
@@ -34,6 +34,7 @@ async def build_proposal(
         names = [str(n) for n in payload.get("attachments") or []]
         history = [h for h in payload.get("history") or [] if isinstance(h, dict)]
         extra = ({"attachments": names} if names else {}) | ({"history": history} if history else {})
+        extra |= {"rules": rules} if rules else {}
         try:
             reply, model = await generator(
                 str(payload.get("sender", "")),
@@ -61,7 +62,7 @@ async def build_proposal(
             # Version du tri qui a classe ce message : "regles" ou "vN".
             "triage_version": triage_version,
             # Version de la consigne du LLM : permet de comparer les notes.
-            "prompt_version": PROMPT_VERSION if reply else None,
+            "prompt_version": prompt_version(rules or ()) if reply else None,
             "generation_status": status,
         }
     )

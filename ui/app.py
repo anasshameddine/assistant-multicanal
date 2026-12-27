@@ -706,6 +706,14 @@ def dashboard_page() -> None:
                      hide_index=True, width="stretch")
     else:
         st.caption("Aucune réponse notée sur cette sélection.")
+    rules = call("GET", "/ai/reply-rules")
+    if rules.status_code == 200 and rules.json():
+        st.markdown("**Consignes ajoutées au modèle d'après vos notes**")
+        for name, lines in rules.json().items():
+            for line in lines:
+                st.text(f"{CHANNEL.get(name, name)} : {line}")
+    else:
+        st.caption("Aucune consigne ajoutée : un critère doit être coché au moins 2 fois.")
 
     table = pd.DataFrame([{"Date (début)": label, **{CHANNEL.get(c, c): counts.get(c, 0) for c in channels}}
                           for label, counts in columns])

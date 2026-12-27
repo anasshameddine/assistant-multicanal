@@ -39,6 +39,10 @@ PostgreSQL (un schéma et un rôle par service) et RabbitMQ. Événements sur l'
 - **À valider** : relire, corriger, envoyer ou refuser. Rien ne part sans accord.
 - **Telegram** : une conversation n'est lue par l'IA qu'après accord de la personne.
 - **Tableau de bord** : filtres, taux d'acceptation, délai, alerte de dérive.
+- **Notes** : chaque réponse proposée se note de 1 à 5, avec des critères et un commentaire. Un critère coché
+  au moins 2 fois dans les 10 dernières notes d'une plateforme ajoute une consigne fixe au LLM (événement
+  `feedback.updated`). Le commentaire n'est jamais envoyé au modèle. Ce n'est pas un réentraînement ;
+  la version de la consigne change, ce qui permet de comparer les moyennes avant et après.
 
 ## MLOps
 

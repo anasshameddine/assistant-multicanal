@@ -22,6 +22,17 @@ class Profile(Base):
     )
 
 
+class ReplyRules(Base):
+    """Criteres de note souvent coches, par plateforme."""
+
+    __tablename__ = "reply_rules"
+    __table_args__ = {"schema": "ai"}
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    channel: Mapped[str] = mapped_column(String(20), primary_key=True)
+    tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+
+
 class IgnoreList(Base):
     """Contacts et categories pour lesquels aucune reponse n'est preparee."""
 

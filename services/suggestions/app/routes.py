@@ -114,10 +114,20 @@ async def correct_category(
 async def give_feedback(
     proposal_id: uuid.UUID,
     data: FeedbackIn,
+    request: Request,
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
-    return await service.rate(session, user_id, proposal_id, data.rating, data.tags, data.comment)
+    proposal = await service.rate(
+        session, user_id, proposal_id, data.rating, data.tags, data.comment
+    )
+    event = await service.feedback_event(session, proposal)
+    try:
+        await broker.publish(request.app.state.exchange, event.type, event)
+    except Exception as exc:  # noqa: BLE001
+        # La note est gardee ; les consignes seront recalculees a la note suivante.
+        logger.warning("consignes non publiees cause=%s", type(exc).__name__)
+    return proposal
 
 
 @router.get("/stats/training-data")

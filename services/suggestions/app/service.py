@@ -15,6 +15,9 @@ from app.models import Proposal, now
 DECISION_ROUTING_KEY = "decision.made"
 DRIFT_MIN_DECISIONS = 10
 DRIFT_DROP = 0.15
+FEEDBACK_ROUTING_KEY = "feedback.updated"
+# Un critere devient une consigne s'il est coche au moins 2 fois dans les 10 dernieres notes.
+RULE_WINDOW, RULE_MIN = 10, 2
 
 
 async def store_proposal(session: AsyncSession, event: dict) -> bool:
@@ -119,6 +122,26 @@ async def rate(
     proposal.rated_at = now()
     await session.commit()
     return proposal
+
+
+async def feedback_event(session: AsyncSession, proposal: Proposal) -> Event:
+    """Criteres frequents de cette plateforme, pour le service ai (sans le commentaire)."""
+    recent = await session.scalars(
+        select(Proposal.feedback_tags)
+        .where(Proposal.user_id == proposal.user_id, Proposal.channel == proposal.channel,
+               Proposal.rating.is_not(None))
+        .order_by(Proposal.rated_at.desc())
+        .limit(RULE_WINDOW)
+    )
+    counts = Counter(tag for tags in recent for tag in tags or [])
+    return Event(
+        type=FEEDBACK_ROUTING_KEY,
+        payload={
+            "user_id": str(proposal.user_id),
+            "channel": proposal.channel,
+            "tags": sorted(tag for tag, n in counts.items() if n >= RULE_MIN),
+        },
+    )
 
 
 async def training_data(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:

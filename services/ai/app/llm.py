@@ -64,11 +64,21 @@ def build_prompt(
     )
 
 
-def build_system_prompt(profile: str) -> str:
+def prompt_version(rules: list[str] | tuple = ()) -> str:
+    """Change des qu'une consigne est ajoutee : les notes restent comparables."""
+    if not rules:
+        return PROMPT_VERSION
+    return hashlib.sha256("\n".join([SYSTEM_PROMPT, *rules]).encode()).hexdigest()[:8]
+
+
+def build_system_prompt(profile: str, rules: list[str] | tuple = ()) -> str:
+    base = SYSTEM_PROMPT
+    if rules:
+        base += "\nConsignes tirees des notes de l'utilisateur :\n" + "\n".join(f"- {r}" for r in rules)
     if not profile.strip():
-        return SYSTEM_PROMPT
+        return base
     return (
-        f"{SYSTEM_PROMPT}\n"
+        f"{base}\n"
         "Tu ecris au nom du proprietaire de la boite, a la premiere personne. "
         "Voici ce qu'il dit de lui ; utilise seulement ce qui sert la reponse, "
         "sans reciter ce profil et sans rien ajouter :\n"
@@ -92,6 +102,7 @@ def choose_model(wanted: str, installed: list[dict]) -> str:
 async def generate_reply(
     sender: str, subject: str, body: str, category: str, profile: str = "",
     attachments: list[str] | None = None, history: list[dict] | None = None,
+    rules: list[str] | None = None,
 ) -> tuple[str, str]:
     """Retourne (texte, modele)."""
     try:
@@ -109,7 +120,7 @@ async def generate_reply(
                     "keep_alive": "2m",
                     "options": {"temperature": 0.3, "num_predict": 300, "num_ctx": 4096},
                     "messages": [
-                        {"role": "system", "content": build_system_prompt(profile)},
+                        {"role": "system", "content": build_system_prompt(profile, rules or ())},
                         {"role": "user", "content": build_prompt(sender, subject, body, category, attachments, history)},
                     ],
                 },

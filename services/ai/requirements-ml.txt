@@ -1,7 +1,9 @@
 # Environnement local d'apprentissage (.venv-ml), hors des images Docker
 dvc>=3.60
+evidently>=0.7
 mlflow>=3
 pandas>=2.2
 pandera>=0.26
+prefect>=3
 pytest>=8
 scikit-learn>=1.6

@@ -64,6 +64,20 @@ $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
   la version de la consigne est écrite dans les journaux du service `ai`.
 - Alerte de dérive : acceptation sur 7 jours inférieure d'au moins 15 points à la moyenne (10 décisions minimum).
 
+### Dérive et orchestration
+
+```powershell
+.venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py drift.py --simulate
+.venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py drift.py messages-valides.jsonl
+.venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py flow.py
+```
+
+- `drift.py` produit `reports/derive*.html` (Evidently) et des contrôles maison avec seuils : mots inconnus,
+  longueur, part de messages incertains, et exactitude quand la vraie catégorie est connue.
+- `--simulate` fabrique des messages en anglais : c'est une démonstration, pas une mesure réelle.
+- `flow.py` est le flux Prefect (contrôle, dérive, entraînement, publication), lancé à la demande,
+  sans serveur permanent.
+
 ## Sécurité
 
 | Protection | Vérification |

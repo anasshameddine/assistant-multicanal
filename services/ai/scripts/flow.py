@@ -5,13 +5,43 @@
 Etapes : controler les donnees, mesurer la derive, entrainer, evaluer et publier.
 La publication garde sa regle : jamais un modele moins bon que les regles ou que la version en place.
 """
+import importlib.util
 import os
 import sys
+import tempfile
 from pathlib import Path
+
+import yaml
 
 # Pas de telemetrie : rien ne sort du PC.
 os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")
 os.environ.setdefault("DO_NOT_TRACK", "1")
+
+
+def without_api_log_handlers(config: dict) -> dict:
+    """Retire les gestionnaires qui envoient les journaux au serveur Prefect.
+
+    Sur Windows, leur vidage a l'arret fait planter le serveur temporaire (access violation).
+    Les messages restent affiches dans la console.
+    """
+    removed = {"api", "worker_api"}
+    for name in removed:
+        config["handlers"].pop(name, None)
+    for logger in [*config.get("loggers", {}).values(), config.get("root", {})]:
+        if "handlers" in logger:
+            logger["handlers"] = [h for h in logger["handlers"] if h not in removed]
+    return config
+
+
+if sys.platform == "win32" and "PREFECT_LOGGING_SETTINGS_PATH" not in os.environ:
+    source = Path(importlib.util.find_spec("prefect").origin).parent / "logging" / "logging.yml"
+    target = Path(tempfile.gettempdir()) / "assistant-prefect-logging.yml"
+    target.write_text(
+        yaml.safe_dump(without_api_log_handlers(yaml.safe_load(source.read_text(encoding="utf-8")))),
+        encoding="utf-8",
+    )
+    # Herite par le processus du serveur temporaire.
+    os.environ["PREFECT_LOGGING_SETTINGS_PATH"] = str(target)
 
 from prefect import flow, task  # noqa: E402
 

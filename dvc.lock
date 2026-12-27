@@ -1,0 +1,46 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python services/ai/scripts/dataset.py
+    deps:
+    - path: services/ai/data/eval_seed.jsonl
+      hash: md5
+      md5: 91d669ff622a25ed610695b882a539ab
+      size: 12345
+    - path: services/ai/scripts/dataset.py
+      hash: md5
+      md5: 9d81b8cdceb03a37572c42f2aafd9711
+      size: 3190
+    outs:
+    - path: services/ai/data/splits
+      hash: md5
+      md5: bb34c8af086ee3ed450bc5410cd789de.dir
+      size: 12345
+      nfiles: 3
+  train:
+    cmd: python services/ai/scripts/run_ml.py registry.py train --report 
+      reports/metrics.json
+    deps:
+    - path: services/ai/app/model.py
+      hash: md5
+      md5: f17ba62717895d81c4299aaec331ae60
+      size: 3542
+    - path: services/ai/data/splits
+      hash: md5
+      md5: bb34c8af086ee3ed450bc5410cd789de.dir
+      size: 12345
+      nfiles: 3
+    - path: services/ai/scripts/registry.py
+      hash: md5
+      md5: 6ad741bd5c9daa22667ca1c9edf9d4ed
+      size: 9895
+    outs:
+    - path: models/versions
+      hash: md5
+      md5: 0c8882c30941f48d84da708f10e80b2d.dir
+      size: 382509
+      nfiles: 2
+    - path: reports/metrics.json
+      hash: md5
+      md5: 907b3c2e3238286d8019b9a200c8529f
+      size: 337

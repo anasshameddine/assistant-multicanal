@@ -1,0 +1,19 @@
+{
+  "version": "v2",
+  "publiee": false,
+  "validation": {
+    "accuracy": 0.455,
+    "f1_macro": 0.364,
+    "reply_recall": 0.889
+  },
+  "validation_regles": {
+    "accuracy": 1.0,
+    "f1_macro": 1.0,
+    "reply_recall": 1.0
+  },
+  "test": {
+    "accuracy": 0.455,
+    "f1_macro": 0.394,
+    "reply_recall": 1.0
+  }
+}

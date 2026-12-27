@@ -20,6 +20,15 @@ if ($LASTEXITCODE -ne 0) {
     do { Start-Sleep -Seconds 5; docker info *> $null } until ($LASTEXITCODE -eq 0)
 }
 
+# Ollama doit tourner avant : si 'ollama list' le lance lui-meme, le script reste bloque.
+if (-not (Get-Process -Name "ollama*" -ErrorAction SilentlyContinue)) {
+    $ollama = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama app.exe"
+    if (Test-Path $ollama) {
+        Write-Host "Demarrage d'Ollama..."
+        Start-Process $ollama
+        Start-Sleep -Seconds 10
+    }
+}
 Step "modeles ollama" "ollama list"
 Step "tests channels" "docker build -q --target test -t channels-test services/channels && docker run --rm channels-test"
 Step "tests ai" "docker build -q --target test -t ai-test services/ai && docker run --rm ai-test"

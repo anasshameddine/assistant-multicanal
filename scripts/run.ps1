@@ -25,7 +25,11 @@ Step "tests channels" "docker build -q --target test -t channels-test services/c
 Step "tests ai" "docker build -q --target test -t ai-test services/ai && docker run --rm ai-test"
 Step "tests suggestions" "docker build -q --target test -t suggestions-test services/suggestions && docker run --rm suggestions-test"
 Step "tests notification" "docker build -q --target test -t notification-test services/notification && docker run --rm notification-test"
-Step "build et demarrage" "docker compose up -d --build postgres rabbitmq traefik auth channels ai suggestions notification ui"
+# Une image a la fois : tout construire en parallele peut figer un PC de 16 Go.
+foreach ($service in "auth", "channels", "ai", "suggestions", "notification", "ui") {
+    Step "build $service" "docker compose build $service"
+}
+Step "demarrage" "docker compose up -d postgres rabbitmq traefik auth channels ai suggestions notification ui"
 Step "passerelle" "docker compose restart traefik"
 Write-Host "Attente de 45 s..."
 Start-Sleep -Seconds 45

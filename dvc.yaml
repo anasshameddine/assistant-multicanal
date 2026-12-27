@@ -1,0 +1,22 @@
+# Chaine reproductible : controle et decoupage des donnees, puis entrainement.
+# Usage (.venv-ml active, depuis la racine) : dvc repro
+stages:
+  prepare:
+    cmd: python services/ai/scripts/dataset.py
+    deps:
+      - services/ai/data/eval_seed.jsonl
+      - services/ai/scripts/dataset.py
+    outs:
+      - services/ai/data/splits
+  train:
+    cmd: python services/ai/scripts/run_ml.py registry.py train --report reports/metrics.json
+    deps:
+      - services/ai/data/splits
+      - services/ai/scripts/registry.py
+      - services/ai/app/model.py
+    outs:
+      - models/versions:
+          persist: true
+    metrics:
+      - reports/metrics.json:
+          cache: false

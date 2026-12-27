@@ -24,24 +24,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.model import NO_REPLY  # noqa: E402
 from app.triage_rules import CATEGORIES, triage  # noqa: E402
-from train_eval import CLASS_WEIGHT, CV_FOLDS, DATA, NGRAM_RANGE, SEED, summarize, to_text  # noqa: E402
+from dataset import DATA, read_rows, split, validate  # noqa: E402
+from train_eval import CLASS_WEIGHT, NGRAM_RANGE, summarize, to_text  # noqa: E402
 
 MODELS = ROOT.parent.parent / "models"
 NAME = "triage"
-
-
-def read_rows(paths: list[Path]) -> list[dict]:
-    """Messages annotes ; la derniere annotation d'un meme message l'emporte."""
-    rows = {}
-    for path in paths:
-        for line in path.read_text(encoding="utf-8-sig").splitlines():
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            if row.get("category") in CATEGORIES:
-                key = (row.get("sender", ""), row.get("subject", ""), row.get("body", ""))
-                rows[key] = {**row, "sender": key[0], "subject": key[1], "body": key[2]}
-    return list(rows.values())
 
 
 def pipeline():
@@ -68,13 +55,10 @@ def score_rules(rows: list[dict]) -> dict:
     return score(rows, [t.category for t in found], [t.needs_reply for t in found])
 
 
-def score_model(rows: list[dict]) -> dict:
-    """Validation croisee : chaque message est predit par un modele qui ne l'a pas vu."""
-    from sklearn.model_selection import StratifiedKFold, cross_val_predict
-
-    cv = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=SEED)
-    texts, labels = [to_text(r) for r in rows], [r["category"] for r in rows]
-    return score(rows, list(cross_val_predict(pipeline(), texts, labels, cv=cv)))
+def score_model(train_rows: list[dict], rows: list[dict]) -> dict:
+    """Entraine sur un jeu, mesure sur un autre que le modele n'a jamais vu."""
+    model = pipeline().fit([to_text(r) for r in train_rows], [r["category"] for r in train_rows])
+    return score(rows, [str(c) for c in model.predict([to_text(r) for r in rows])])
 
 
 def export(rows: list[dict], version: int, metrics: dict) -> dict:
@@ -145,13 +129,19 @@ def record(model: dict, promoted: bool) -> None:
         print(f"MLflow : inscription impossible ({type(exc).__name__})")
 
 
-def train(extra: Path | None, force: bool) -> None:
+def train(extra: Path | None, force: bool, report: Path | None = None) -> None:
     rows = read_rows([DATA] + ([extra] if extra else []))
-    rules, candidate = score_rules(rows), score_model(rows)
+    validate(rows)
+    parts = split(rows)
+    # La decision se prend sur la validation ; le test ne sert qu'a rendre compte.
+    rules, candidate = score_rules(parts["val"]), score_model(parts["train"], parts["val"])
+    test = score_model(parts["train"] + parts["val"], parts["test"])
     current = production()
-    print(f"{len(rows)} messages annotes")
-    print(f"regles   : {rules}")
-    print(f"candidat : {candidate}")
+    print(", ".join(f"{name} : {len(part)}" for name, part in parts.items()))
+    print(f"validation, regles   : {rules}")
+    print(f"validation, candidat : {candidate}")
+    print(f"test, regles         : {score_rules(parts['test'])}")
+    print(f"test, candidat       : {test}")
     floor = current["metrics"] if current else rules
     if current:
         print(f"en production ({current['version']}) : {floor}")
@@ -161,7 +151,9 @@ def train(extra: Path | None, force: bool) -> None:
         and candidate["reply_recall"] >= rules["reply_recall"]
     )
     number = max(versions(), default=0) + 1
-    model = export(rows, number, candidate)
+    # Le test reste en dehors du modele publie : on peut le rejouer honnetement.
+    model = export(parts["train"] + parts["val"], number, candidate)
+    model["test_metrics"] = test
     (MODELS / "versions").mkdir(parents=True, exist_ok=True)
     (MODELS / "versions" / f"v{number}.json").write_text(json.dumps(model), encoding="utf-8")
     print(f"Version v{number} enregistree")
@@ -170,6 +162,12 @@ def train(extra: Path | None, force: bool) -> None:
         publish(str(number))
     else:
         print("Pas meilleure : la production ne change pas (--force pour publier quand meme)")
+    if report:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps({
+            "version": f"v{number}", "publiee": bool(better or force),
+            "validation": candidate, "validation_regles": rules, "test": test,
+        }, indent=2), encoding="utf-8")
 
 
 def llm_predict(rows: list[dict]) -> list[str]:
@@ -199,11 +197,14 @@ def llm_predict(rows: list[dict]) -> list[str]:
 
 def compare(llm: bool) -> None:
     rows = read_rows([DATA])
-    print(f"{len(rows)} messages annotes")
-    print(f"regles           : {score_rules(rows)}")
-    print(f"tfidf + reg. log : {score_model(rows)}")
+    validate(rows)
+    parts = split(rows)
+    test = parts["test"]
+    print(f"Jeu de test : {len(test)} messages sur {len(rows)}")
+    print(f"regles           : {score_rules(test)}")
+    print(f"tfidf + reg. log : {score_model(parts['train'] + parts['val'], test)}")
     if llm:
-        print(f"LLM (Ollama)     : {score(rows, llm_predict(rows))}")
+        print(f"LLM (Ollama)     : {score(test, llm_predict(test))}")
 
 
 def main() -> None:
@@ -213,12 +214,13 @@ def main() -> None:
     training = commands.add_parser("train")
     training.add_argument("--extra", type=Path)
     training.add_argument("--force", action="store_true")
+    training.add_argument("--report", type=Path)
     commands.add_parser("rollback").add_argument("version")
     commands.add_parser("compare").add_argument("--llm", action="store_true")
     args = parser.parse_args()
 
     if args.command == "train":
-        train(args.extra, args.force)
+        train(args.extra, args.force, args.report)
     elif args.command == "rollback":
         publish(args.version)
     elif args.command == "compare":

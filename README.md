@@ -45,12 +45,18 @@ PostgreSQL (un schéma et un rôle par service) et RabbitMQ. Événements sur l'
 Le tri utilise des règles, ou le modèle publié dans `models/production.json`.
 
 ```powershell
+.venv-ml\Scripts\python.exe -m pip install -r services\ai\requirements-ml.txt
+.venv-ml\Scripts\Activate.ps1
+dvc repro          # controle Pandera, decoupage, puis entrainement
+dvc push           # copie des donnees et modeles dans ..\assistant-multicanal-dvc
 $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
 .venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py registry.py compare --llm
 .venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py registry.py train --extra messages-valides.jsonl
 .venv-ml\Scripts\python.exe services\ai\scripts\run_ml.py registry.py rollback rules
 ```
 
+- Découpage : environ 60 % entraînement, 20 % validation, 20 % test, par catégorie et toujours identique.
+  La publication se décide sur la validation ; le test reste à part et sert à rendre compte.
 - Un modèle n'est publié que s'il fait au moins aussi bien que les règles et que la version en place.
 - `messages-valides.jsonl` se télécharge depuis le tableau de bord : ce sont les catégories corrigées.
 - La version du modèle et celle de la consigne du LLM sont écrites dans les journaux du service `ai`.

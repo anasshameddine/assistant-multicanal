@@ -40,6 +40,19 @@ jobs:
           docker build --target test -t service-test services/${{ matrix.service }}
           docker run --rm service-test
 
+  donnees:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas "pandera>=0.26" pytest
+      - name: controle du jeu de donnees (Pandera) et decoupage
+        run: |
+          python services/ai/scripts/dataset.py
+          cd services/ai && python -m pytest tests/test_dataset.py -q
+
   auth:
     runs-on: ubuntu-latest
     steps:

@@ -81,7 +81,8 @@ def summarize(y_true: list, y_pred: list, gold_reply: list, pred_reply: list) ->
     recall, missed = reply_recall(gold_reply, pred_reply)
     summary = {
         "accuracy": sum(t == p for t, p in zip(y_true, y_pred)) / len(y_true),
-        "f1_macro": sum(m[2] for m in per_class.values()) / len(per_class),
+        # Moyenne sur les categories presentes : une categorie absente d'un petit jeu ne compte pas pour zero.
+        "f1_macro": sum(f for _, _, f, n in per_class.values() if n) / sum(1 for m in per_class.values() if m[3]),
         "reply_recall": recall,
         "reply_missed": float(missed),
     }

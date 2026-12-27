@@ -26,3 +26,6 @@ Thumbs.db
 models/*
 !models/.gitkeep
 *valides*.jsonl
+
+reports/*
+!reports/metrics.json

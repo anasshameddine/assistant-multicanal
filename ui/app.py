@@ -52,6 +52,34 @@ st.set_page_config(page_title="Assistant de réponses", page_icon=str(HERE / "st
                    layout="wide")
 
 
+# La session de Streamlit est perdue a chaque actualisation : le jeton (valable 30 minutes,
+# verifie par l'API) est aussi garde dans un cookie du navigateur.
+COOKIE = "assistant_session"
+TOKEN_SHAPE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+
+
+def write_cookie(token: str) -> None:
+    """Enregistre le jeton, ou efface le cookie avec un jeton vide."""
+    if token and not TOKEN_SHAPE.fullmatch(token):
+        return
+    age = 1800 if token else 0
+    st.html(f'<script>document.cookie = "{COOKIE}={token}; Max-Age={age}; Path=/; SameSite=Strict";</script>',
+            unsafe_allow_javascript=True)
+
+
+def restore_session() -> None:
+    saved = str(st.context.cookies.get(COOKIE) or "")
+    # st.context garde les cookies du chargement : apres une deconnexion, on les ignore.
+    if "token" not in st.session_state and not st.session_state.get("signed_out") \
+            and TOKEN_SHAPE.fullmatch(saved):
+        st.session_state.token = saved
+
+
+def sign_out() -> None:
+    st.session_state.clear()
+    st.session_state.signed_out = True
+
+
 def call(method: str, path: str, **kwargs):
     headers = {}
     if "token" in st.session_state:
@@ -63,7 +91,7 @@ def call(method: str, path: str, **kwargs):
         st.error("Le serveur est injoignable.")
         st.stop()
     if response.status_code == 401 and "token" in st.session_state:
-        del st.session_state.token
+        sign_out()
         st.rerun()
     return response
 
@@ -991,7 +1019,10 @@ if "code" in st.query_params:
     else:
         st.error(error_message(answer))
 
+restore_session()
 if "token" not in st.session_state:
+    if st.session_state.get("signed_out"):
+        write_cookie("")
     login_page()
     st.stop()
 
@@ -1025,6 +1056,7 @@ with st.sidebar:
         if st.button("Actualiser", icon=":material/refresh:", width="stretch"):
             st.rerun()
         if st.button("Se déconnecter", icon=":material/logout:", width="stretch"):
-            st.session_state.clear()
+            sign_out()
             st.rerun()
+write_cookie(st.session_state.token)
 PAGES[page][0]()

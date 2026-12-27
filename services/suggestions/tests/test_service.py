@@ -10,6 +10,7 @@ from app import service
 from app.db import Base
 from app.errors import ApiError
 from app.models import Proposal
+from app.schemas import FeedbackIn
 
 USER_A, USER_B = uuid.uuid4(), uuid.uuid4()
 
@@ -168,3 +169,42 @@ def test_drift_alert_when_recent_acceptance_drops():
         assert (await service.drift(session, USER_B))["alert"] is False
 
     run(scenario)
+
+
+def test_rating_is_saved_counted_and_owned():
+    async def scenario(session):
+        event = make_event()
+        event["payload"]["prompt_version"] = "abc12345"
+        await service.store_proposal(session, event)
+        proposal_id = uuid.UUID(event["id"])
+
+        with pytest.raises(ApiError) as other:
+            await service.rate(session, USER_B, proposal_id, 5, [], "")
+        assert other.value.status_code == 404
+
+        await service.rate(session, USER_A, proposal_id, 2, ["too_long"], " bof ")
+        await service.rate(session, USER_A, proposal_id, 4, ["tone"], "")
+        feedback = (await service.statistics(session, USER_A))["feedback"]
+        assert feedback == {
+            "count": 1, "mean": 4.0, "tags": {"tone": 1},
+            "by_prompt": {"abc12345": {"count": 1, "mean": 4.0}},
+        }
+
+    run(scenario)
+
+
+def test_nothing_to_rate_without_a_proposed_reply():
+    async def scenario(session):
+        event = make_event(reply=None)
+        await service.store_proposal(session, event)
+        with pytest.raises(ApiError) as error:
+            await service.rate(session, USER_A, uuid.UUID(event["id"]), 3, [], "")
+        assert error.value.status_code == 409
+
+    run(scenario)
+
+
+@pytest.mark.parametrize("data", [{"rating": 0}, {"rating": 6}, {"rating": 3, "tags": ["autre"]}])
+def test_invalid_rating_is_refused(data):
+    with pytest.raises(ValueError):
+        FeedbackIn(**data)

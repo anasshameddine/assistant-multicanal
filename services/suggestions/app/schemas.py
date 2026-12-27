@@ -31,6 +31,9 @@ class ProposalOut(BaseModel):
     sent_at: datetime | None
     reply_attachment: str | None
     corrected_category: str | None = None
+    rating: int | None = None
+    feedback_tags: list[str] | None = None
+    feedback_comment: str | None = None
 
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -52,6 +55,24 @@ class CategoryIn(BaseModel):
         if value not in CATEGORIES:
             raise ValueError("categorie inconnue")
         return value
+
+
+FEEDBACK_TAGS = ("too_long", "too_short", "tone", "invented", "off_topic", "language", "slow")
+
+
+class FeedbackIn(BaseModel):
+    """Note de 1 a 5 sur la reponse proposee par le LLM."""
+
+    rating: int = Field(ge=1, le=5)
+    tags: list[str] = Field(default_factory=list, max_length=len(FEEDBACK_TAGS))
+    comment: str = Field(default="", max_length=500)
+
+    @field_validator("tags")
+    @classmethod
+    def known_tags(cls, value: list[str]) -> list[str]:
+        if any(tag not in FEEDBACK_TAGS for tag in value):
+            raise ValueError("critere inconnu")
+        return list(dict.fromkeys(value))
 
 
 class AttachmentIn(BaseModel):

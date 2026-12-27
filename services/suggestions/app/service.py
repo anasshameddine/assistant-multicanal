@@ -41,6 +41,7 @@ async def store_proposal(session: AsyncSession, event: dict) -> bool:
             proposed_reply=p.get("proposed_reply"),
             model=p.get("model"),
             triage_version=str(p["triage_version"])[:20] if p.get("triage_version") else None,
+            prompt_version=str(p["prompt_version"])[:16] if p.get("prompt_version") else None,
             status="pending" if p["needs_reply"] else "ignored",
             correlation_id=str(event.get("correlation_id") or "")[:64],
         )
@@ -101,6 +102,21 @@ async def correct_category(
 ) -> Proposal:
     proposal = await get_owned(session, user_id, proposal_id)
     proposal.corrected_category = category
+    await session.commit()
+    return proposal
+
+
+async def rate(
+    session: AsyncSession, user_id: uuid.UUID, proposal_id: uuid.UUID,
+    rating: int, tags: list[str], comment: str,
+) -> Proposal:
+    proposal = await get_owned(session, user_id, proposal_id)
+    if not proposal.proposed_reply:
+        raise ApiError(409, "no_reply", "Aucune reponse proposee a noter")
+    proposal.rating = rating
+    proposal.feedback_tags = tags
+    proposal.feedback_comment = comment.strip() or None
+    proposal.rated_at = now()
     await session.commit()
     return proposal
 
@@ -189,6 +205,7 @@ async def statistics(
         Proposal.status, Proposal.final_text, Proposal.proposed_reply, Proposal.channel,
         Proposal.category, Proposal.urgency, Proposal.uncertain, Proposal.suspicious,
         Proposal.sender, Proposal.created_at, Proposal.decided_at,
+        Proposal.rating, Proposal.feedback_tags, Proposal.prompt_version,
     ).where(Proposal.user_id == user_id)
     if channel:
         query = query.where(Proposal.channel == channel)
@@ -206,6 +223,7 @@ async def statistics(
 
     result = _figures(rows)
     result["drift"] = await drift(session, user_id)
+    result["feedback"] = _feedback([r for r in rows if r.rating])
     result["previous_total"] = previous
     result["urgent_pending"] = sum(r.status == "pending" and r.urgency == "high" for r in rows)
     result["uncertain"] = sum(bool(r.uncertain) for r in rows)
@@ -224,6 +242,22 @@ async def statistics(
         for sender, count in Counter(r.sender for r in rows if r.sender).most_common(5)
     ]
     return result
+
+
+def _feedback(rated: list) -> dict:
+    """Moyenne des notes, criteres les plus coches, et moyenne par version de consigne."""
+    def mean(values: list[int]) -> float | None:
+        return round(sum(values) / len(values), 1) if values else None
+
+    versions: dict[str, list[int]] = {}
+    for r in rated:
+        versions.setdefault(r.prompt_version or "inconnue", []).append(r.rating)
+    return {
+        "count": len(rated),
+        "mean": mean([r.rating for r in rated]),
+        "tags": dict(Counter(tag for r in rated for tag in r.feedback_tags or [])),
+        "by_prompt": {v: {"count": len(n), "mean": mean(n)} for v, n in versions.items()},
+    }
 
 
 def _aware(value: datetime) -> datetime:

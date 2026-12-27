@@ -423,6 +423,42 @@ def reply_form(item: dict) -> None:
         decide(item["id"], "reject", "Réponse refusée, rien n'a été envoyé.")
 
 
+FEEDBACK = {
+    "too_long": "Trop longue", "too_short": "Trop courte", "tone": "Mauvais ton",
+    "invented": "Information inventée", "off_topic": "Ne répond pas à la demande",
+    "language": "Fautes ou mauvaise langue", "slow": "Trop lente à arriver",
+}
+
+
+def feedback_form(item: dict) -> None:
+    """Note sur la reponse proposee : independante de la decision d'envoi."""
+    if not item["proposed_reply"]:
+        return
+    key, rating = item["id"], item.get("rating")
+    title = f"Votre note : {rating} sur 5" if rating else "Noter la réponse proposée"
+    with st.expander(title, icon=":material/star:"), st.form(f"rate-{key}", border=False):
+        # st.feedback compte de 0 a 4.
+        if rating:
+            st.session_state.setdefault(f"stars-{key}", rating - 1)
+        stars = st.feedback("stars", key=f"stars-{key}")
+        chosen = st.pills("Ce qui ne va pas", list(FEEDBACK), selection_mode="multi",
+                          default=item.get("feedback_tags") or [], format_func=FEEDBACK.get,
+                          key=f"tags-{key}")
+        comment = st.text_area("Commentaire", item.get("feedback_comment") or "", max_chars=500,
+                               key=f"comment-{key}")
+        if st.form_submit_button("Enregistrer la note"):
+            if stars is None:
+                st.warning("Choisissez d'abord un nombre d'étoiles.")
+                return
+            saved = call("PUT", f"/suggestions/{key}/feedback",
+                         json={"rating": stars + 1, "tags": chosen, "comment": comment})
+            if saved.status_code == 200:
+                item.update(saved.json())
+                st.toast("Note enregistrée.")
+            else:
+                st.error(error_message(saved))
+
+
 def pending_page() -> None:
     items = PENDING
     st.title("À valider", anchor=False)
@@ -438,6 +474,7 @@ def pending_page() -> None:
         show_message(item)
         category_fix(item)
         reply_form(item)
+        feedback_form(item)
 
 
 def category_fix(item: dict) -> None:
@@ -514,6 +551,7 @@ def history_page() -> None:
             st.html(f'<div class="label">Réponse validée</div><div class="copy">{escape(item["final_text"])}</div>')
         if item.get("reply_attachment"):
             st.text("Fichier joint : " + item["reply_attachment"])
+        feedback_form(item)
 
 
 PERIODS = {7: "7 jours", 30: "30 jours", 90: "90 jours", 0: "Tout"}
@@ -655,6 +693,19 @@ def dashboard_page() -> None:
         st.subheader("Qui vous écrit le plus", anchor=False)
         if data["top_senders"]:
             bars([(person(s["sender"])[0][:40], s["count"]) for s in data["top_senders"]])
+
+    feedback = data.get("feedback") or {}
+    st.subheader("Vos notes sur les réponses", anchor=False)
+    if feedback.get("count"):
+        st.caption(f"Moyenne : {feedback['mean']} sur 5, sur {feedback['count']} réponse(s) notée(s).")
+        if feedback["tags"]:
+            bars(sorted(((FEEDBACK.get(t, t), n) for t, n in feedback["tags"].items()),
+                        key=lambda row: -row[1]))
+        st.dataframe(pd.DataFrame([{"Version de la consigne": v, "Notes": f["count"], "Moyenne": f["mean"]}
+                                   for v, f in feedback["by_prompt"].items()]),
+                     hide_index=True, width="stretch")
+    else:
+        st.caption("Aucune réponse notée sur cette sélection.")
 
     table = pd.DataFrame([{"Date (début)": label, **{CHANNEL.get(c, c): counts.get(c, 0) for c in channels}}
                           for label, counts in columns])

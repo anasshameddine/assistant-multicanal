@@ -4,7 +4,7 @@ import logging
 import uuid
 
 from app.events import Event
-from app.llm import LLMError, generate_reply
+from app.llm import PROMPT_VERSION, LLMError, generate_reply
 from app.triage_rules import Triage
 
 ROUTING_KEY = "proposal.created"
@@ -60,6 +60,8 @@ async def build_proposal(
             "model": model,
             # Version du tri qui a classe ce message : "regles" ou "vN".
             "triage_version": triage_version,
+            # Version de la consigne du LLM : permet de comparer les notes.
+            "prompt_version": PROMPT_VERSION if reply else None,
             "generation_status": status,
         }
     )

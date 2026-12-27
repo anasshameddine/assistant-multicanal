@@ -19,3 +19,12 @@ def test_other_messages_are_untouched():
     rules = IgnoreBody(contacts=["a"], categories=["inconnue"]).model_dump()
     assert rules == {"contacts": [], "categories": []}
     assert apply_ignore(MESSAGE, "Sara <sara@example.com>", rules) is MESSAGE
+
+
+def test_metrics_are_exposed_in_prometheus_format():
+    import asyncio
+
+    from app import main
+
+    main.app.state.stats = {"processed": 3}
+    assert 'assistant_ai_messages_total{result="processed"} 3' in asyncio.run(main.metrics())

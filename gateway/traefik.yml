@@ -1,4 +1,6 @@
 entryPoints:
+  metrics:
+    address: ":8082"
   web:
     address: ":80"
 
@@ -9,3 +11,9 @@ providers:
 
 log:
   level: INFO
+
+# Mesures lues par Prometheus. Point d'entree interne : son port n'est pas publie.
+metrics:
+  prometheus:
+    entryPoint: metrics
+    addServicesLabels: true

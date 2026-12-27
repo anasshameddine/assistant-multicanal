@@ -78,6 +78,19 @@ $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
 - `flow.py` est le flux Prefect (contrôle, dérive, entraînement, publication), lancé à la demande,
   sans serveur permanent.
 
+## Supervision
+
+Éteinte par défaut pour ménager le PC ; à lancer pour une démonstration.
+
+```powershell
+docker compose --profile monitoring up -d prometheus grafana
+# Grafana : http://localhost:3000    Prometheus : http://localhost:9090
+docker compose --profile monitoring stop prometheus grafana
+```
+
+Mesures : services joignables, requêtes, erreurs et temps de réponse (vus par la passerelle),
+messages traités par l'IA, files RabbitMQ.
+
 ## Sécurité
 
 | Protection | Vérification |

@@ -68,6 +68,9 @@ async def start_consumer(channel, exchange, stats: dict) -> None:
             profile = await load_profile(payload.get("user_id"), payload.get("channel"))
             proposal = await build_proposal(event, result, profile=profile, triage_version=version)
             await broker.publish(exchange, proposal.type, proposal)
+            status = proposal.payload["generation_status"]
+            if status != "no_reply_needed":
+                stats[status] = stats.get(status, 0) + 1
             logger.info(
                 "proposition publiee id=%s correlation_id=%s statut=%s modele=%s consigne=%s",
                 proposal.id,

@@ -2,7 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from app import broker
 from app.consumer import start_consumer
@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(messa
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.stats = {"processed": 0, "rejected": 0}
+    app.state.stats = {"processed": 0, "rejected": 0, "generated": 0, "generation_failed": 0}
     app.state.connection = await broker.connect()
     channel = await app.state.connection.channel()
     exchange = await broker.declare_exchange(channel)
@@ -51,3 +51,12 @@ async def health() -> dict:
         "messages_processed": app.state.stats["processed"],
         "messages_rejected": app.state.stats["rejected"],
     }
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+async def metrics() -> str:
+    """Compteurs pour Prometheus, sur le reseau interne seulement (la passerelle ne l'expose pas)."""
+    lines = ["# TYPE assistant_ai_messages_total counter"]
+    for result, value in sorted(app.state.stats.items()):
+        lines.append(f'assistant_ai_messages_total{{result="{result}"}} {value}')
+    return "\n".join(lines) + "\n"

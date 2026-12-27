@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: passerelle
+    static_configs:
+      - targets: ["traefik:8082"]
+  - job_name: ai
+    static_configs:
+      - targets: ["ai:8000"]
+  - job_name: rabbitmq
+    static_configs:
+      - targets: ["rabbitmq:15692"]

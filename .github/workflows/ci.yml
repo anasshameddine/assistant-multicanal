@@ -51,7 +51,7 @@ jobs:
       - name: controle du jeu de donnees (Pandera) et decoupage
         run: |
           python services/ai/scripts/dataset.py
-          cd services/ai && python -m pytest tests/test_dataset.py -q
+          cd services/ai && python -m pytest tests/test_dataset.py tests/test_drift.py -q
 
   auth:
     runs-on: ubuntu-latest

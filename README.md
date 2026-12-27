@@ -5,6 +5,8 @@ et attend votre accord avant d'envoyer. Projet EMSI, « Développement et déplo
 
 ## Architecture
 
+![Architecture microservices et MLOps](docs/architecture.png)
+
 | Service | Rôle |
 |---|---|
 | `gateway` (Traefik) | point d'entrée unique `127.0.0.1:8000`, limite de débit |
@@ -34,6 +36,10 @@ PostgreSQL (un schéma et un rôle par service) et RabbitMQ. Événements sur l'
 
 ## Utilisation
 
+![Page de connexion](docs/connexion.png)
+
+![Le parcours d'un message](docs/parcours.png)
+
 - **Mes comptes** : connecter Gmail et Telegram, activer les notifications.
 - **Mon profil** : ce que l'assistant doit savoir, et la liste des contacts ou types à ignorer.
 - **À valider** : relire, corriger, envoyer ou refuser. Rien ne part sans accord.
@@ -45,6 +51,8 @@ PostgreSQL (un schéma et un rôle par service) et RabbitMQ. Événements sur l'
   la version de la consigne change, ce qui permet de comparer les moyennes avant et après.
 
 ## MLOps
+
+![Boucle MLOps du tri des messages](docs/mlops.png)
 
 Le tri utilise des règles, ou le modèle publié dans `models/production.json`.
 
